@@ -1,0 +1,28 @@
+{
+  "name": "cashbook",
+  "version": "0.1.0",
+  "description": "Obsidian plugin for frictionless bookkeeping: 3-second entry with a calculator keypad, human-readable monthly markdown as the source of truth.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint ."
+  },
+  "keywords": ["obsidian", "obsidian-plugin", "cashbook", "bookkeeping"],
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@eslint/json": "^2.1.1",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "eslint": "^10.13.0",
+    "eslint-plugin-obsidianmd": "^0.4.2",
+    "jsdom": "^25.0.1",
+    "obsidian": "^1.14.4",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.72.0",
+    "vitest": "^3.0.0"
+  }
+}

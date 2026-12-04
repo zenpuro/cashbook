@@ -1,0 +1,102 @@
+# Cashbook 设计契约
+
+目标：Obsidian 零门槛记账插件。3 秒记一笔（计算器键盘），月度 Markdown 是一等公民（可直接编辑、UI 自动刷新），统计 / 明细 / 设置，多账本纯隔离，中英双语，跨平台。minAppVersion 1.7.2。
+
+本文件是模块间契约。**共享文件（src/model.ts、src/contracts.ts、src/presets.ts、src/dates.ts、src/data/amount.ts、src/i18n.ts、tests/mocks/obsidian.ts、src/main.ts、各配置文件）只由 operator 修改。** 各工作流只写自己名下的文件，不跑 git 命令。
+
+## 存储格式（数据层必须严格遵守）
+
+路径：`<rootDir>/<账本名>/YYYY-MM.md`，默认 `Cashbook/默认账本/2026-12.md`。文件名中的月份是权威。无 frontmatter 要求；已有 frontmatter 原样保留。
+
+```markdown
+## 2026-12-04
+
+- [time:: 12:01] [category:: 餐饮] [amount:: -14.86] 小湘厨现炒简餐
+- [category:: 咖啡] [amount:: -9.9]
+
+## 2026-12-05
+
+- [time:: 09:00] [category:: 工资] [amount:: 8000] 12月工资
+```
+
+解析规则：
+- 日分组标题：`## YYYY-MM-DD`，日期后允许附加文字（如 `## 2026-12-04 周五`），解析只取日期前缀。
+- 交易行：以 `- ` 或 `* ` 开头，含 `[amount:: <带符号十进制>]` 与 `[category:: <名称>]`（字段顺序不限），`[time:: HH:mm]` 可选。
+- **符号即类型**：amount < 0 为支出，> 0 为收入。金额为整数分（品牌类型 `Cents`）。
+- 备注 = 行内去掉已知字段（time/category/amount）后的剩余文本，trim。未知 inline 字段（如 `[foo:: bar]`）保留在备注里。
+- 日标题下不含 amount/category 的行是散文，解析时忽略，写入时保留。
+- 日标题之外的内容（H1、frontmatter、随笔）一律忽略且保留。
+- 分类名按写入时的显示名解析：`resolveCategory`（src/model.ts）匹配 id / name / nameEn（忽略大小写）。未注册的分类名照样入账，UI 用默认图标 `tag` 显示原名。**不要因为分类未注册而拒绝或改写文件。**
+
+写入规则（外科手术式，纯字符串变换，便于测试）：
+- 新增：找到对应日标题，把行追加到该日区块末尾（下一个标题之前）；日标题不存在则按日期升序插入新标题；文件不存在则创建。
+- 修改：按 `TxnLocation`（file + day + 日内序号）定位行替换；改日期 = 旧行删除 + 新日插入。
+- 删除：按定位删行；日区块变空时删除该日标题。
+- 所有写入走 `vault.process`（原子读改写），保留无关内容逐字节不变。
+
+## 模块与归属
+
+| 工作流 | 文件 | 内容 |
+|---|---|---|
+| operator | src/model.ts, contracts.ts, presets.ts, dates.ts, data/amount.ts, i18n.ts, main.ts, 配置, mock | 类型、契约、接线、提交 |
+| A 数据层 | src/data/codec.ts, store.ts, stats.ts；tests/data/** | 解析/行级变换、CashbookStore（实现 DataStore + 账本/迁移）、聚合 |
+| B 主 UI | src/ui/view.ts, stats-page.ts, detail-page.ts, add-modal.ts, calculator.ts；styles.css；tests/ui/** | 视图壳+底部 tab、统计页、明细页、记一笔弹窗、计算器 |
+| C 设置与 i18n | src/ui/settings-tab.ts, icon-picker.ts；src/icons.ts, i18n-en.ts；tests/settings/**, tests/i18n/** | 设置页、图标选择器、curated 图标表、英文词典 |
+
+## A 数据层契约
+
+`src/data/codec.ts`（纯函数）：
+```ts
+parseMonth(text: string, file: string, month: string): LocatedTxn[]
+insertTxnLine(text: string, txn: Txn): string        // text 可为 ''（新文件）
+replaceTxnLine(text: string, month: string, index: number, next: Txn): string
+removeTxnLine(text: string, month: string, index: number): string
+serializeTxnLine(txn: Txn): string
+```
+
+`src/data/store.ts`：`class CashbookStore implements DataStore`（src/contracts.ts），构造 `(app: App, getSettings: () => CashbookSettings)`。另有：
+```ts
+ensureLedger(ledger: string): Promise<void>          // 幂等建目录
+createLedger(name: string): Promise<string>          // 重名抛错；返回 id
+deleteLedger(ledger: string): Promise<void>          // vault.trash(system=false)
+migrateRoot(newDir: string): Promise<void>           // 目标已存在同名文件夹 → 抛错；旧目录不存在 → 无操作
+attach(): void                                        // 注册 vault create/modify/delete/rename 监听
+```
+缓存：`Map<path, {mtime, txns}>`，vault 事件使 rootDir 下缓存失效并通知订阅者。监听只关心 rootDir 前缀下的 .md 文件。事件注册用 `app.vault.on`，返回的 ref 由 main.ts 通过 registerEvent 托管（store 暴露 `eventRefs`）。
+
+`src/data/stats.ts`（纯函数）：
+```ts
+summarize(txns: LocatedTxn[]): { income: Cents; expense: Cents; balance: Cents }  // expense 为正数总额
+byCategory(txns: LocatedTxn[], kind: Kind): { name: string; total: Cents; count: number }[]  // total 为正，降序
+groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents; expense: Cents }[]
+```
+
+测试要求（vitest + tests/mocks/obsidian.ts 的 MockVault）：解析/写入往返、人手编辑（改金额、加行、无 time 行、未注册分类、散文保留）、跨日移动、删空日、缓存失效、订阅通知、迁移成功/目标冲突报错、createLedger 重名。
+
+## B 主 UI 契约
+
+- `CashbookView extends ItemView`，viewType `cashbook-view`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`。首页 = 统计页。底部 tab：统计 / 明细（微信记账本式）。顶栏：账本切换 dropdown、月份选择（input type=month）、设置齿轮（`app.setting.open(); app.setting.openTabById('cashbook')`）。右下浮动"记一笔"按钮 → `host.openAddModal()`。
+- 统计页：收入/支出/结余汇总卡（收入用 incomeColor、支出用 expenseColor）；支出/收入构成切换；SVG 环形图（零依赖）+ 分类进度条（金额降序，含百分比）；点击分类 → 明细页并按该分类过滤。按月筛选默认当月。
+- 明细页：月份 + 类型（全部分类/某分类）筛选，默认当月全部；按日分组倒序（新日在上），日头显示日期+星期+当日出/入合计；行：分类图标、分类名、time|备注、带符号金额（收入 incomeColor / 支出 expenseColor）。点击行 → `host.openAddModal({...txn, loc})` 编辑。
+- 记一笔弹窗 `AddModal extends Modal`：支出/收入分段切换、日期 input[type=date] 默认今天、金额显示区（表达式小字+结果大字）、分类图标网格（当前 kind 的账本分类）、备注输入、计算器键盘。键盘 4 列：`7 8 9 ⌫` / `4 5 6 ÷` / `1 2 3 ×` / `. 0 − +` / `确定`（占满一行）。确定 = 求值并保存（金额必须 > 0，分类必选，默认选第一个）。保存调用 store.addTxn / updateTxn。编辑态预填并提供删除按钮（删除需确认，可用二次点击或 Modal）。
+- `src/ui/calculator.ts`：`evaluateExpression(expr: string): Cents | null`。支持 + − × ÷（兼容 * /）、小数、先乘除后加减；非法/未完成/除零 → null；结果四舍五入到分。
+- 颜色：容器 style 设 `--cb-expense` / `--cb-income`（来自 settings），styles.css 全部用 Obsidian CSS 变量适配明暗主题。移动端（.is-mobile / 窄容器）单列、触控目标 ≥ 44px。
+- 所有文案走 `t('中文')`（src/i18n.ts）。日期工具用 src/dates.ts，金额显示用 src/data/amount.ts。
+- 测试：calculator 全覆盖（含 0.1+0.2、10÷3、除零、非法输入）、jsdom 渲染冒烟（统计页汇总数字、明细行、弹窗保存回调）。
+
+## C 设置与 i18n 契约
+
+- `CashbookSettingTab extends PluginSettingTab`，构造 `(app: App, host: CashbookHost)`。分区：
+  1. 通用：语言（auto/zh/en，改后 setLocale + host.refreshAll）、数据根目录（文本框+应用按钮；调 store.migrateRoot，成功后改 settings.rootDir 并 saveSettings；失败 Notice 报错且不改设置）。
+  2. 账本：列表（切换活跃账本、删除需确认且至少保留一个）、新增账本（名称校验：非空、不含路径分隔符、不重名）。新账本 categories 用 presetCategories() 初始化（纯隔离）。
+  3. 颜色：支出/收入两个 addColorPicker，默认 #F2994A / #3EAF6E，改后 saveSettings + refreshAll。
+  4. 分类管理（当前活跃账本）：支出/收入切换；列表显示 icon+名称，自定义分类可改名/换图标/删除（预设不可删可换图标）；新增自定义分类（名称+图标，id 用 `custom-<时间戳>`）；图标选择器弹窗 `IconPickerModal`，从 src/icons.ts 的 curated lucide 表（≥48 个，覆盖消费/收入场景）网格挑选。
+- `src/i18n-en.ts`：扫描 src/ 全部 `t('…')` 调用点，补全 EN 词典。测试：遍历源码提取 key，断言无遗漏（读文件用 node:fs，tests 里允许）。
+- 分类显示名：zh 用 name，en 用 nameEn || name（写一个本地 helper，不改共享文件）。
+
+## 验收（每个工作流自己的 bar）
+
+- `npx tsc --noEmit --skipLibCheck` 0 错误（含自己写的测试）。
+- `npx vitest run tests/<自己的目录>` 全绿。
+- 不修改共享文件；发现契约缺口 → 在最终报告里列出，不要自行改共享文件。
+- 代码风格：无注释噪音（只保留解释"为什么"的注释）、tab 缩进、单引号、文件末尾换行（eslint eol-last）。
