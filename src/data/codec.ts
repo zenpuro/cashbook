@@ -45,10 +45,11 @@ function eolOf(line: string): string {
 
 function parseTxnBody(body: string, day: string): Txn | null {
 	if (!body.startsWith('- ') && !body.startsWith('* ')) return null;
+	const rest = body.slice(2);
 	let category = '';
 	let amount: Cents | null = null;
 	let time = '';
-	for (const m of body.matchAll(FIELD_RE)) {
+	for (const m of rest.matchAll(FIELD_RE)) {
 		if (m[1] === 'category') {
 			category = m[2].trim();
 		} else if (m[1] === 'amount') {
@@ -59,7 +60,7 @@ function parseTxnBody(body: string, day: string): Txn | null {
 		}
 	}
 	if (!category || amount === null) return null;
-	return { day, time, category, amount, note: body.replace(KNOWN_FIELD_RE, '').trim() };
+	return { day, time, category, amount, note: rest.replace(KNOWN_FIELD_RE, '').trim() };
 }
 
 /** Day headings of other months terminate a block but are never edit targets: the file name's month is authoritative. */
@@ -126,7 +127,10 @@ export function insertTxnLine(text: string, txn: Txn): string {
 	if (last) {
 		let at = last.end;
 		while (at > last.heading + 1 && bodyOf(doc.lines[at - 1]).trim() === '') at--;
-		doc.lines.splice(at, 0, line + eolOf(doc.lines[at - 1]));
+		const prev = doc.lines[at - 1];
+		const eol = eolOf(prev);
+		if (!prev.endsWith('\n')) doc.lines[at - 1] = prev + eol;
+		doc.lines.splice(at, 0, line + eol);
 		return doc.lines.join('');
 	}
 	const block = ['## ' + txn.day + doc.eol, line + doc.eol];
@@ -139,6 +143,7 @@ export function insertTxnLine(text: string, txn: Txn): string {
 	let end = doc.lines.length;
 	while (end > 0 && bodyOf(doc.lines[end - 1]).trim() === '') end--;
 	const head = doc.lines.slice(0, end);
+	if (head.length === 0) return block.join('');
 	const tail = head[head.length - 1];
 	head[head.length - 1] = bodyOf(tail) + eolOf(tail);
 	head.push(doc.eol);
