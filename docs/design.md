@@ -94,6 +94,12 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 - `src/i18n-en.ts`：扫描 src/ 全部 `t('…')` 调用点，补全 EN 词典。测试：遍历源码提取 key，断言无遗漏（读文件用 node:fs，tests 里允许）。
 - 分类显示名：zh 用 name，en 用 nameEn || name（写一个本地 helper，不改共享文件）。
 
+## main.ts 接线契约（B 必须按此导出）
+
+- `src/ui/view.ts`：`export const VIEW_TYPE = 'cashbook-view'`；`export class CashbookView extends ItemView`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`，公开方法 `render(): void`（重绘当前 tab，供 refreshAll 调用）。
+- `src/ui/add-modal.ts`：`export class AddModal extends Modal`，构造 `(app: App, host: CashbookHost, prefill?: Partial<Txn> & { kind?: Kind; loc?: TxnLocation })`。
+- main.ts 命令 id：`open-cashbook`、`add-transaction`（完整 id 带 `cashbook:` 前缀）。
+
 ## 验证标记（B/C 必须落这些 data-* 属性，CDP 验证脚本依赖它们）
 
 - 视图容器 `data-cb-view`；底部 tab `data-cb-tab="stats"|"detail"`

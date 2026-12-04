@@ -1,0 +1,242 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Notice } from '../mocks/obsidian';
+import type { CashbookHost } from '../../src/contracts';
+import { monthOf, todayStr } from '../../src/dates';
+import { cents, type LocatedTxn } from '../../src/model';
+import { AddModal, pressKey, type AddPrefill } from '../../src/ui/add-modal';
+import { flush, LEDGER, makeHost, q } from './helpers';
+
+const DAY = todayStr();
+const PATH = 'Cashbook/' + LEDGER + '/' + monthOf(DAY) + '.md';
+
+function openModal(host: CashbookHost, prefill?: AddPrefill): AddModal {
+	const modal = new AddModal(host.app, host, prefill);
+	modal.open();
+	document.body.appendChild(modal.containerEl);
+	return modal;
+}
+
+function press(modal: AddModal, ...keys: string[]): void {
+	for (const key of keys) q(modal.modalEl, '[data-cb-key="' + key + '"]').click();
+}
+
+function exprText(modal: AddModal): string {
+	return q(modal.modalEl, '[data-cb-expr]').textContent ?? '';
+}
+
+function amountText(modal: AddModal): string {
+	return q(modal.modalEl, '[data-cb-amount]').textContent ?? '';
+}
+
+async function seededTxn(host: CashbookHost): Promise<LocatedTxn> {
+	await host.store.addTxn(LEDGER, { day: DAY, time: '12:01', category: '餐饮', amount: cents(-1486), note: '午餐' });
+	return (await host.store.getMonth(LEDGER, monthOf(DAY)))[0];
+}
+
+beforeEach(() => {
+	Notice.shown.length = 0;
+});
+
+afterEach(() => {
+	document.body.innerHTML = '';
+});
+
+describe('pressKey reducer', () => {
+	const cases: Array<[string, string, string]> = [
+		['', 'add', ''],
+		['', '.', '0.'],
+		['1', '.', '1.'],
+		['1.', '.', '1.'],
+		['1.2', '.', '1.2'],
+		['1.23', '4', '1.23'],
+		['123456789', '0', '123456789'],
+		['1.', 'add', '1+'],
+		['1+', 'sub', '1−'],
+		['1−', 'mul', '1×'],
+		['1×', 'div', '1÷'],
+		['12', 'back', '1'],
+		['', 'back', ''],
+		['1+', '.', '1+0.'],
+		['1+0.2', '3', '1+0.23'],
+	];
+	for (const [expr, key, want] of cases) {
+		it(`(${JSON.stringify(expr)}, ${key}) -> ${JSON.stringify(want)}`, () => {
+			expect(pressKey(expr, key)).toBe(want);
+		});
+	}
+});
+
+describe('AddModal: new entry', () => {
+	it('supports the legacy (host, prefill) constructor used by main.ts', async () => {
+		const { host, app } = makeHost();
+		const modal = new AddModal(host);
+		modal.open();
+		document.body.appendChild(modal.containerEl);
+		press(modal, '5');
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('[amount:: -5.00]');
+	});
+
+	it('defaults to expense, today, first category and zero amount', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		expect(modal.modalEl.getAttribute('data-cb-modal')).toBe('add');
+		expect(q(modal.modalEl, '[data-cb-kind="expense"]').classList.contains('is-active')).toBe(true);
+		expect((q(modal.modalEl, '[data-cb-date]') as HTMLInputElement).value).toBe(DAY);
+		expect(amountText(modal)).toBe('0.00');
+		const active = q(modal.modalEl, '.cb-cell.is-active');
+		expect(active.getAttribute('data-cb-category')).toBe('餐饮');
+		expect(modal.modalEl.querySelectorAll('[data-cb-category]')).toHaveLength(12);
+	});
+
+	it('keypad builds the expression and confirm writes markdown through the store', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		press(modal, '1', '2', '.', '5');
+		expect(exprText(modal)).toBe('12.5');
+		expect(amountText(modal)).toBe('12.50');
+		(q(modal.modalEl, '[data-cb-note]') as HTMLInputElement).value = '午饭';
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+
+		const text = app.vault.files.get(PATH) ?? '';
+		expect(text).toContain('## ' + DAY);
+		expect(text).toMatch(/\[time:: \d{2}:\d{2}\] \[category:: 餐饮\] \[amount:: -12\.50\] 午饭/);
+		expect(modal.contentEl.childNodes).toHaveLength(0);
+	});
+
+	it('evaluates 0.1+0.2 to exactly 0.30 on save', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		press(modal, '0', '.', '1', 'add', '0', '.', '2');
+		expect(amountText(modal)).toBe('0.30');
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('[amount:: -0.30]');
+	});
+
+	it('income toggle switches the grid and saves a positive amount', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		q(modal.modalEl, '[data-cb-kind="income"]').click();
+		expect(q(modal.modalEl, '.cb-cell.is-active').getAttribute('data-cb-category')).toBe('工资');
+		expect(modal.modalEl.querySelectorAll('[data-cb-category]')).toHaveLength(5);
+		press(modal, '8', '0', '0', '0');
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('[category:: 工资] [amount:: 8000.00]');
+	});
+
+	it('rejects empty, zero and incomplete amounts with a notice and stays open', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(Notice.shown.at(-1)?.message).toBe('请输入有效金额');
+		expect(app.vault.files.size).toBe(0);
+		expect(modal.contentEl.childNodes.length).toBeGreaterThan(0);
+
+		press(modal, '0');
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(Notice.shown.at(-1)?.message).toBe('请输入有效金额');
+
+		press(modal, 'back', '1', 'add');
+		expect(amountText(modal)).toBe('1+');
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(Notice.shown.at(-1)?.message).toBe('请输入有效金额');
+		expect(app.vault.files.size).toBe(0);
+	});
+
+	it('rejects an invalid date', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		press(modal, '5');
+		(q(modal.modalEl, '[data-cb-date]') as HTMLInputElement).value = '';
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(Notice.shown.at(-1)?.message).toBe('请选择日期');
+		expect(app.vault.files.size).toBe(0);
+	});
+
+	it('backspace and operator replacement edit the expression', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		press(modal, '1', '2', 'back');
+		expect(exprText(modal)).toBe('1');
+		press(modal, 'add', 'sub', 'mul', 'div');
+		expect(exprText(modal)).toBe('1÷');
+		press(modal, '3');
+		expect(amountText(modal)).toBe('0.33');
+	});
+});
+
+describe('AddModal: edit mode', () => {
+	it('prefills from the txn and confirm replaces the line', async () => {
+		const { host, app } = makeHost();
+		const txn = await seededTxn(host);
+		const modal = openModal(host, { ...txn });
+		expect((q(modal.modalEl, '[data-cb-date]') as HTMLInputElement).value).toBe(DAY);
+		expect(exprText(modal)).toBe('14.86');
+		expect((q(modal.modalEl, '[data-cb-note]') as HTMLInputElement).value).toBe('午餐');
+		expect(q(modal.modalEl, '.cb-cell.is-active').getAttribute('data-cb-category')).toBe('餐饮');
+
+		press(modal, 'back', 'back', 'back', 'back', 'back', '2', '0');
+		expect(amountText(modal)).toBe('20.00');
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		const text = app.vault.files.get(PATH) ?? '';
+		expect(text).toContain('[time:: 12:01] [category:: 餐饮] [amount:: -20.00] 午餐');
+		expect(text).not.toContain('-14.86');
+		expect(modal.contentEl.childNodes).toHaveLength(0);
+	});
+
+	it('keeps a time-less line time-less on save', async () => {
+		const { host, app } = makeHost();
+		await host.store.addTxn(LEDGER, { day: DAY, time: '', category: '餐饮', amount: cents(-1486), note: '' });
+		const txn = (await host.store.getMonth(LEDGER, monthOf(DAY)))[0];
+		const modal = openModal(host, { ...txn });
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(app.vault.files.get(PATH)).not.toContain('[time::');
+	});
+
+	it('delete requires a second click and removes the line', async () => {
+		const { host, app } = makeHost();
+		const txn = await seededTxn(host);
+		const modal = openModal(host, { ...txn });
+		const del = q(modal.modalEl, '[data-cb-delete]');
+		expect(del.textContent).toBe('删除');
+
+		del.click();
+		expect(del.hasAttribute('data-cb-delete-confirm')).toBe(true);
+		expect(del.textContent).toBe('确认删除');
+		expect(app.vault.files.get(PATH)).toContain('-14.86');
+
+		del.click();
+		await flush();
+		expect(app.vault.files.get(PATH)).not.toContain('##');
+		expect(modal.contentEl.childNodes).toHaveLength(0);
+	});
+
+	it('any other interaction disarms the delete confirm', () => {
+		const { host } = makeHost();
+		const modal = openModal(host, { amount: cents(-1486), loc: { file: PATH, day: DAY, index: 0 } });
+		const del = q(modal.modalEl, '[data-cb-delete]');
+		del.click();
+		expect(del.hasAttribute('data-cb-delete-confirm')).toBe(true);
+		press(modal, '1');
+		expect(del.hasAttribute('data-cb-delete-confirm')).toBe(false);
+		expect(del.textContent).toBe('删除');
+	});
+
+	it('shows an unregistered category as a selected tag cell', () => {
+		const { host } = makeHost();
+		const modal = openModal(host, { category: '咖啡', amount: cents(-990) });
+		const cell = q(modal.modalEl, '[data-cb-category="咖啡"]');
+		expect(cell.classList.contains('is-active')).toBe(true);
+		expect(q(cell, '.cb-cell-icon').getAttribute('data-icon')).toBe('tag');
+	});
+});

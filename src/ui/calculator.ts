@@ -1,0 +1,68 @@
+import { cents, type Cents } from '../model';
+
+/**
+ * Evaluate in the cents domain: operands parse to exact cents, + and - stay
+ * integer-exact, and only × ÷ introduce fractions, rounded once at the end.
+ * Float yuan arithmetic would drift on sums like 0.1 + 0.2.
+ */
+export function evaluateExpression(expr: string): Cents | null {
+	const s = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+	let i = 0;
+
+	function skipWs(): void {
+		while (/\s/.test(s[i] ?? '')) i++;
+	}
+
+	function number(): number | null {
+		skipWs();
+		const m = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(s.slice(i));
+		if (!m) return null;
+		i += m[0].length;
+		const [whole, frac = ''] = m[0].split('.');
+		return (
+			Number(whole || '0') * 100 +
+			Number(frac.slice(0, 2).padEnd(2, '0')) +
+			Number('0.' + (frac.slice(2) || '0'))
+		);
+	}
+
+	function term(): number | null {
+		let left = number();
+		if (left === null) return null;
+		skipWs();
+		while (s[i] === '*' || s[i] === '/') {
+			const op = s[i++];
+			const right = number();
+			if (right === null) return null;
+			if (op === '/') {
+				if (right === 0) return null;
+				left = (left / right) * 100;
+			} else {
+				left = (left * right) / 100;
+			}
+			skipWs();
+		}
+		return left;
+	}
+
+	skipWs();
+	let sign = 1;
+	if (s[i] === '+' || s[i] === '-') {
+		if (s[i] === '-') sign = -1;
+		i++;
+	}
+	let total = term();
+	if (total === null) return null;
+	total *= sign;
+	skipWs();
+	while (s[i] === '+' || s[i] === '-') {
+		const op = s[i++];
+		const right = term();
+		if (right === null) return null;
+		total = op === '+' ? total + right : total - right;
+		skipWs();
+	}
+	if (i !== s.length) return null;
+	const rounded = Math.round(total);
+	return Number.isSafeInteger(rounded) ? cents(rounded) : null;
+}

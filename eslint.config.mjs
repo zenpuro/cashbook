@@ -24,6 +24,22 @@ export default [
 		},
 	},
 	{
+		// Node-side tooling: Obsidian runtime rules don't apply
+		files: ['scripts/**'],
+		rules: {
+			'obsidianmd/no-nodejs-modules': 'off',
+			'obsidianmd/rule-custom-message': 'off',
+		},
+	},
+	{
+		// The mock IS the createEl implementation; prefer-create-el would
+		// rewrite its primitive document.createElement into self-recursion.
+		files: ['tests/mocks/**'],
+		rules: {
+			'obsidianmd/prefer-create-el': 'off',
+		},
+	},
+	{
 		files: ['tests/**/*.ts', '*.config.ts'],
 		languageOptions: {
 			globals: {

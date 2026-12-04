@@ -20,7 +20,10 @@ function walk(dir) {
 walk(SRC);
 
 const en = fs.readFileSync(path.join(SRC, 'i18n-en.ts'), 'utf8');
-const missing = [...keys].filter((k) => !en.includes("'" + k.replace(/'/g, "\\'") + "'") && !en.includes('"' + k + '"'));
+const missing = [...keys].filter((k) => {
+	const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return !new RegExp('(?:^|[\\s{,])\'?' + esc + '\'?:', 'm').test(en);
+});
 if (missing.length) {
 	console.log('Missing EN entries (' + missing.length + '):');
 	for (const k of missing) console.log('  ' + k);

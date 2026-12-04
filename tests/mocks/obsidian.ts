@@ -595,23 +595,25 @@ function applyInfo<T extends HTMLElement>(el: T, o?: DomElementInfo | string): T
 	return el;
 }
 
-function makeEl<K extends keyof HTMLElementTagNameMap>(
-	tag: K,
+function makeEl(
+	tag: string,
 	o?: DomElementInfo | string,
-): HTMLElementTagNameMap[K] {
-	return applyInfo(createEl(tag), o);
+): HTMLElement {
+	// Primitive DOM call on purpose: the global createEl IS makeEl, so calling
+	// it here would recurse. eslint obsidianmd/prefer-create-el is off for mocks.
+	return applyInfo(document.createElement(tag), o);
 }
 
 const g = window as unknown as Record<string, unknown>;
 
-g.createEl ??= (tag: keyof HTMLElementTagNameMap, o?: DomElementInfo | string) => makeEl(tag, o);
+g.createEl ??= (tag: string, o?: DomElementInfo | string) => makeEl(tag, o);
 g.createDiv ??= (o?: DomElementInfo | string) => makeEl('div', o);
 g.createSpan ??= (o?: DomElementInfo | string) => makeEl('span', o);
 g.createFragment ??= () => createFragment();
 
 const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
 
-proto.createEl ??= function (this: HTMLElement, tag: keyof HTMLElementTagNameMap, o?: DomElementInfo | string) {
+proto.createEl ??= function (this: HTMLElement, tag: string, o?: DomElementInfo | string) {
 	const el = makeEl(tag, o);
 	this.append(el);
 	return el;
