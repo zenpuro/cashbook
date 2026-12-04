@@ -29,6 +29,12 @@ describe('addTxn / getMonth / listMonths', () => {
 		]);
 	});
 
+	it('creates only the needed folders, no prefix siblings', async () => {
+		const { store, vault } = makeStore();
+		await store.addTxn(LEDGER, txn());
+		expect(vault.folderPaths().sort()).toEqual(['Cashbook', 'Cashbook/默认账本']);
+	});
+
 	it('returns [] when the month file is missing', async () => {
 		const { store } = makeStore();
 		expect(await store.getMonth(LEDGER, MONTH)).toEqual([]);

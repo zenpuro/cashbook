@@ -61,7 +61,7 @@ export class MockVault extends Events {
 	private mtime = 0;
 
 	private folders(): Set<string> {
-		const set = new Set<string>();
+		const set = new Set<string>(this.extraFolders);
 		for (const p of this.files.keys()) {
 			const parts = p.split('/');
 			for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join('/'));
@@ -93,6 +93,10 @@ export class MockVault extends Events {
 
 	getMarkdownFiles(): TFile[] {
 		return [...this.files.keys()].filter((p) => p.endsWith('.md')).map((p) => this.fileAt(p));
+	}
+
+	folderPaths(): string[] {
+		return [...this.folders()];
 	}
 
 	async create(path: string, data: string): Promise<TFile> {

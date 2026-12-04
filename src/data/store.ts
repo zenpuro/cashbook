@@ -170,7 +170,9 @@ export class CashbookStore implements DataStore {
 
 	private async ensureFolder(path: string): Promise<void> {
 		if (this.app.vault.getAbstractFileByPath(path)) return;
-		const parent = path.slice(0, path.lastIndexOf('/'));
+		const slash = path.lastIndexOf('/');
+		// slice(0, -1) would chop the last char and create prefix siblings
+		const parent = slash > 0 ? path.slice(0, slash) : '';
 		if (parent) await this.ensureFolder(parent);
 		try {
 			await this.app.vault.createFolder(path);
