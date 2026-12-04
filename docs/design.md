@@ -29,6 +29,7 @@
 - 分类名按写入时的显示名解析：`resolveCategory`（src/model.ts）匹配 id / name / nameEn（忽略大小写）。未注册的分类名照样入账，UI 用默认图标 `tag` 显示原名。**不要因为分类未注册而拒绝或改写文件。**
 
 写入规则（外科手术式，纯字符串变换，便于测试）：
+- codec 的 `replaceTxnLine` / `removeTxnLine` 的 `index` 是**月内全局序号**（parseMonth 顺序）；`TxnLocation.index` 是日内序号，store 负责换算。
 - 新增：找到对应日标题，把行追加到该日区块末尾（下一个标题之前）；日标题不存在则按日期升序插入新标题；文件不存在则创建。
 - 修改：按 `TxnLocation`（file + day + 日内序号）定位行替换；改日期 = 旧行删除 + 新日插入。
 - 删除：按定位删行；日区块变空时删除该日标题。
@@ -107,14 +108,14 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 
 ## main.ts 接线契约（B 必须按此导出）
 
-- `src/ui/view.ts`：`export const VIEW_TYPE = 'cashbook-view'`；`export class CashbookView extends ItemView`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`，公开方法 `render(): void`（重绘当前 tab，供 refreshAll 调用）。
-- `src/ui/add-modal.ts`：`export class AddModal extends Modal`，构造 `(app: App, host: CashbookHost, prefill?: Partial<Txn> & { kind?: Kind; loc?: TxnLocation })`。
+- `src/ui/view.ts`：`export const VIEW_TYPE_CASHBOOK = 'cashbook-view'`；`export class CashbookView extends ItemView`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`，公开方法 `refresh(): Promise<void>`（重绘当前 tab，供 refreshAll 调用）。
+- `src/ui/add-modal.ts`：`export class AddModal extends Modal`，构造 `(host: CashbookHost, prefill?: AddPrefill)`；`export function refreshAddModals(): void`（refreshAll 调用，刷新打开的弹窗）。
 - main.ts 命令 id：`open-cashbook`、`add-transaction`（完整 id 带 `cashbook:` 前缀）。
 
 ## 验证标记（B/C 必须落这些 data-* 属性，CDP 验证脚本依赖它们）
 
 - 视图容器 `data-cb-view`；底部 tab `data-cb-tab="stats"|"detail"`
-- 顶栏：账本 `data-cb-ledger`（select）、月份 `data-cb-month`（input[type=month]）、设置齿轮 `data-cb-settings`
+- 顶栏：账本 `data-cb-ledger`（select）、月份 ‹ `data-cb-month-prev` / 标签 `data-cb-month` / › `data-cb-month-next`、设置齿轮 `data-cb-settings`
 - 浮动记一笔按钮 `data-cb-add`
 - 记一笔弹窗根 `data-cb-modal="add"`；kind 切换 `data-cb-kind="expense"|"income"`；日期 `data-cb-date`；金额显示 `data-cb-amount`；表达式 `data-cb-expr`；备注 `data-cb-note`；分类格 `data-cb-category="<显示名>"`；键盘键 `data-cb-key="0"…"9"|"."|"back"|"add"|"sub"|"mul"|"div"|"confirm"`；编辑态删除 `data-cb-delete`
 - 统计页：汇总 `data-cb-total="income"|"expense"|"balance"`；构成切换 `data-cb-compose="expense"|"income"`；分类条 `data-cb-bar="<分类名>"`

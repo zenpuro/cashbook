@@ -625,7 +625,7 @@ const g = window as unknown as Record<string, unknown>;
 g.createEl ??= (tag: string, o?: DomElementInfo | string) => makeEl(tag, o);
 g.createDiv ??= (o?: DomElementInfo | string) => makeEl('div', o);
 g.createSpan ??= (o?: DomElementInfo | string) => makeEl('span', o);
-g.createFragment ??= () => createFragment();
+g.createFragment ??= () => document.createDocumentFragment();
 
 const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
 
