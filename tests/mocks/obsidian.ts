@@ -178,8 +178,20 @@ export class MockVault extends Events {
 	}
 }
 
+/** Real fileManager.trashFile honors the user's trash preference; the mock
+ * routes to the vault's trash and records nothing else. */
+export class FileManager {
+	constructor(private vault: MockVault) {}
+
+	async trashFile(file: TFile | TFolder): Promise<boolean> {
+		await this.vault.trash(file, true);
+		return true;
+	}
+}
+
 export class App {
 	vault: MockVault = new MockVault();
+	fileManager: FileManager = new FileManager(this.vault);
 	workspace: Workspace = new Workspace();
 	setting = {
 		open(): void {},

@@ -3,9 +3,9 @@ import type { WorkspaceLeaf } from 'obsidian';
 import { WorkspaceLeaf as MockLeaf } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
 import { CashbookStore } from '../../src/data/store';
-import { monthOf, todayStr } from '../../src/dates';
+import { monthOf, shiftMonth, todayStr } from '../../src/dates';
 import { cents, type Txn } from '../../src/model';
-import { CashbookView, VIEW_TYPE, VIEW_TYPE_CASHBOOK } from '../../src/ui/view';
+import { CashbookView, VIEW_TYPE_CASHBOOK } from '../../src/ui/view';
 import { flush, LEDGER, makeHost, q } from './helpers';
 
 const DAY = todayStr();
@@ -34,9 +34,8 @@ afterEach(() => {
 });
 
 describe('CashbookView: stats home', () => {
-	it('exports the pinned view type and keeps the legacy alias', () => {
-		expect(VIEW_TYPE).toBe('cashbook-view');
-		expect(VIEW_TYPE_CASHBOOK).toBe(VIEW_TYPE);
+	it('exposes the pinned view type', () => {
+		expect(VIEW_TYPE_CASHBOOK).toBe('cashbook-view');
 	});
 
 	it('renders income / expense / balance totals for the current month', async () => {
@@ -49,8 +48,7 @@ describe('CashbookView: stats home', () => {
 		expect(q(view.containerEl, '[data-cb-total="income"]').textContent).toBe('0.02');
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('33.66');
 		expect(q(view.containerEl, '[data-cb-total="balance"]').textContent).toBe('-33.64');
-		expect(q(view.containerEl, '[data-cb-month]').getAttribute('type')).toBe('month');
-		expect((q(view.containerEl, '[data-cb-month]') as HTMLInputElement).value).toBe(MONTH);
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(MONTH);
 		expect(q(view.containerEl, '[data-cb-tab="stats"]').classList.contains('is-active')).toBe(true);
 	});
 
@@ -85,10 +83,57 @@ describe('CashbookView: stats home', () => {
 		q(view.containerEl, '[data-cb-bar="餐饮"]').click();
 		await flush();
 		expect(q(view.containerEl, '[data-cb-tab="detail"]').classList.contains('is-active')).toBe(true);
-		expect((q(view.containerEl, '[data-cb-filter]') as HTMLSelectElement).value).toBe('餐饮');
+		const filter = q(view.containerEl, '[data-cb-filter]') as HTMLSelectElement;
+		expect(filter.selectedOptions[0].textContent).toBe('餐饮');
 		const rows = view.containerEl.querySelectorAll('[data-cb-txn]');
 		expect(rows).toHaveLength(1);
 		expect(rows[0].textContent).toContain('-14.86');
+	});
+
+	it('collapses id / zh / en aliases into one bar and one filter', async () => {
+		const { host, store } = makeHost();
+		await store.addTxn(LEDGER, txn({ category: '餐饮', amount: cents(-1000), note: '' }));
+		await store.addTxn(LEDGER, txn({ category: 'food', amount: cents(-2000), time: '13:00', note: '' }));
+		await store.addTxn(LEDGER, txn({ category: 'Food', amount: cents(-3000), time: '14:00', note: '' }));
+		await store.addTxn(LEDGER, txn({ category: '交通', amount: cents(-500), time: '09:00', note: '' }));
+		const view = await makeView(host);
+
+		const bars = [...view.containerEl.querySelectorAll('[data-cb-bar]')];
+		expect(bars.map((b) => b.getAttribute('data-cb-bar'))).toEqual(['餐饮', '交通']);
+		expect(q(view.containerEl, '[data-cb-bar="餐饮"]').textContent).toContain('92.31%');
+		expect(q(view.containerEl, '[data-cb-bar="餐饮"]').textContent).toContain('60.00');
+		expect(view.containerEl.querySelectorAll('svg.cb-donut circle').length).toBe(2);
+
+		q(view.containerEl, '[data-cb-bar="餐饮"]').click();
+		await flush();
+		const filter = q(view.containerEl, '[data-cb-filter]') as HTMLSelectElement;
+		expect([...filter.options].filter((o) => o.textContent === '餐饮')).toHaveLength(1);
+		expect(view.containerEl.querySelectorAll('[data-cb-txn]')).toHaveLength(3);
+	});
+
+	it('shows unregistered categories as their raw name with a tag icon', async () => {
+		const { host, store } = makeHost();
+		await store.addTxn(LEDGER, txn({ category: '咖啡', amount: cents(-990), note: '' }));
+		const view = await makeView(host);
+		const bar = q(view.containerEl, '[data-cb-bar="咖啡"]');
+		expect(q(bar, '.cb-bar-name').textContent).toBe('咖啡');
+		expect(q(bar, '.cb-bar-icon').getAttribute('data-icon')).toBe('tag');
+	});
+
+	it('keeps adjacent donut segments distinguishable past five categories', async () => {
+		const { host, store } = makeHost();
+		const names = ['餐饮', '交通', '服饰', '购物', '教育', '娱乐', '运动'];
+		for (const [i, name] of names.entries()) {
+			await store.addTxn(LEDGER, txn({ category: name, amount: cents(-100 * (i + 1)), note: '' }));
+		}
+		const view = await makeView(host);
+		const opacities = [...view.containerEl.querySelectorAll('svg.cb-donut circle')].map((c) =>
+			c.getAttribute('stroke-opacity'),
+		);
+		expect(opacities).toHaveLength(7);
+		for (let i = 1; i < opacities.length; i++) {
+			expect(opacities[i]).not.toBe(opacities[i - 1]);
+		}
 	});
 
 	it('shows an empty state for a month without records', async () => {
@@ -180,7 +225,7 @@ describe('CashbookView: shell wiring', () => {
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('43.66');
 	});
 
-	it('render() redraws the current tab on demand', async () => {
+	it('refresh() redraws the current tab on demand', async () => {
 		const { host, store } = makeHost();
 		await seed(store);
 		const view = await makeView(host);
@@ -189,26 +234,35 @@ describe('CashbookView: shell wiring', () => {
 		await flush();
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('33.66');
 
-		view.render();
-		await flush();
+		await view.refresh();
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('43.66');
 	});
 
-	it('month input loads another month and rejects invalid values', async () => {
+	it('month chevrons step between months and load their records', async () => {
 		const { host, store } = makeHost();
-		await store.addTxn(LEDGER, txn({ day: '2026-11-15', amount: cents(-500), note: '' }));
+		const prevMonth = shiftMonth(MONTH, -1);
+		await store.addTxn(LEDGER, txn({ day: prevMonth + '-15', amount: cents(-500), note: '' }));
 		const view = await makeView(host);
 
-		const monthEl = q(view.containerEl, '[data-cb-month]') as HTMLInputElement;
-		monthEl.value = '2026-11';
-		monthEl.dispatchEvent(new Event('change'));
+		q(view.containerEl, '[data-cb-month-prev]').click();
 		await flush();
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(prevMonth);
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('5.00');
 
-		monthEl.value = '';
-		monthEl.dispatchEvent(new Event('change'));
+		q(view.containerEl, '[data-cb-month-next]').click();
 		await flush();
-		expect(monthEl.value).toBe('2026-11');
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(MONTH);
+		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('0.00');
+	});
+
+	it('rapid chevron taps each step a month', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+		const prev = q(view.containerEl, '[data-cb-month-prev]');
+		prev.click();
+		prev.click();
+		await flush();
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(shiftMonth(MONTH, -2));
 	});
 
 	it('ledger switch persists settings, resets the filter and refreshes', async () => {

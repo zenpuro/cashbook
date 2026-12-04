@@ -115,6 +115,81 @@ describe('parseMonth', () => {
 	});
 });
 
+describe('parseMonth field precedence', () => {
+	it('first field match per key wins: a fake [amount::] in the note cannot change the amount', () => {
+		const text = '## 2026-12-04\n- [category:: 餐饮] [amount:: -12.00] 中奖了 [amount:: 999]\n';
+		const t = parseMonth(text, FILE, MONTH)[0];
+		expect(t.amount).toBe(cents(-1200));
+		expect(t.category).toBe('餐饮');
+		expect(t.note).toBe('中奖了 [amount:: 999]');
+	});
+
+	it('first category and time win over later duplicates, which stay in the note', () => {
+		const text =
+			'## 2026-12-04\n- [time:: 08:00] [category:: 餐饮] [amount:: -1] [category:: 工资] [time:: 09:00]\n';
+		const t = parseMonth(text, FILE, MONTH)[0];
+		expect(t.category).toBe('餐饮');
+		expect(t.time).toBe('08:00');
+		expect(t.note).toBe('[category:: 工资] [time:: 09:00]');
+	});
+
+	it('round-trips a note containing fake fields byte-for-byte', () => {
+		const t = txn({ note: '报销 [amount:: 999] [category:: 工资]' });
+		const line = serializeTxnLine(t);
+		const parsed = parseMonth('## ' + t.day + '\n' + line + '\n', FILE, MONTH)[0];
+		expect({ ...parsed, loc: undefined }).toEqual({ ...t, loc: undefined });
+		expect(serializeTxnLine(parsed)).toBe(line);
+	});
+});
+
+describe('parseMonth illegal and lenient lines', () => {
+	it('ignores txn-like lines and day headings inside a code fence', () => {
+		const text = [
+			'## 2026-12-04',
+			'',
+			'- [category:: 餐饮] [amount:: -10] 真交易',
+			'',
+			'```md',
+			'## 2026-12-05',
+			'- [category:: 工资] [amount:: 999] 示例',
+			'```',
+			'',
+			'- [category:: 交通] [amount:: -3] 地铁',
+			'',
+		].join('\n');
+		const txns = parseMonth(text, FILE, MONTH);
+		expect(txns.map((t) => t.note)).toEqual(['真交易', '地铁']);
+		expect(txns.every((t) => t.day === '2026-12-04')).toBe(true);
+	});
+
+	it('a fence before any day heading cannot smuggle in a day block', () => {
+		const text = '```\n## 2026-12-04\n- [category:: 餐饮] [amount:: -10] x\n```\n';
+		expect(parseMonth(text, FILE, MONTH)).toEqual([]);
+	});
+
+	it.each(['- [ ] ', '- [x] ', '- [X] '])('refuses task checkbox lines: %j', (prefix) => {
+		const text = '## 2026-12-04\n' + prefix + '买咖啡 [category:: 咖啡] [amount:: -9.9]\n';
+		expect(parseMonth(text, FILE, MONTH)).toEqual([]);
+	});
+
+	it.each(['0', '0.00', '-0.00', '+0'])('does not parse a zero amount: %j', (amt) => {
+		const text = '## 2026-12-04\n- [category:: 餐饮] [amount:: ' + amt + '] x\n';
+		expect(parseMonth(text, FILE, MONTH)).toEqual([]);
+	});
+
+	it('accepts comma-grouped amounts in the amount field', () => {
+		const text = '## 2026-12-04\n- [category:: 工资] [amount:: 1,000] x\n';
+		expect(parseMonth(text, FILE, MONTH)[0].amount).toBe(cents(100000));
+	});
+
+	it('normalizes an unpadded day heading to a padded day', () => {
+		const text = '## 2026-12-4 周五\n- [category:: 餐饮] [amount:: -10] x\n';
+		const t = parseMonth(text, FILE, MONTH)[0];
+		expect(t.day).toBe('2026-12-04');
+		expect(t.loc.day).toBe('2026-12-04');
+	});
+});
+
 describe('serializeTxnLine', () => {
 	it('writes time, category, signed amount, note in canonical order', () => {
 		expect(serializeTxnLine(txn())).toBe(

@@ -1,14 +1,12 @@
 import { ItemView, Notice, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
 import type { CashbookHost } from '../contracts';
-import { isValidMonth, monthOf, todayStr } from '../dates';
+import { monthOf, shiftMonth, todayStr } from '../dates';
 import { t } from '../i18n';
 import type { Kind, LocatedTxn } from '../model';
 import { renderDetailPage } from './detail-page';
 import { renderStatsPage } from './stats-page';
 
-export const VIEW_TYPE = 'cashbook-view';
-/** Legacy alias: main.ts still imports this name; delete once the operator migrates it. */
-export const VIEW_TYPE_CASHBOOK = VIEW_TYPE;
+export const VIEW_TYPE_CASHBOOK = 'cashbook-view';
 
 type Tab = 'stats' | 'detail';
 
@@ -23,6 +21,7 @@ export class CashbookView extends ItemView {
 	private tab: Tab = 'stats';
 	private month = monthOf(todayStr());
 	private compose: Kind = 'expense';
+	/** Selected category key (registry id or raw name); '' = all. */
 	private category = '';
 	private seq = 0;
 	private unsubscribe: (() => void) | null = null;
@@ -35,7 +34,7 @@ export class CashbookView extends ItemView {
 	}
 
 	getViewType(): string {
-		return VIEW_TYPE;
+		return VIEW_TYPE_CASHBOOK;
 	}
 
 	getDisplayText(): string {
@@ -56,11 +55,6 @@ export class CashbookView extends ItemView {
 	async onClose(): Promise<void> {
 		this.unsubscribe?.();
 		this.unsubscribe = null;
-	}
-
-	/** Pinned by design.md: sync redraw of the current tab, for refreshAll. */
-	render(): void {
-		void this.refresh();
 	}
 
 	/** Full re-render; main.ts refreshAll() calls this on settings changes. */
@@ -93,19 +87,29 @@ export class CashbookView extends ItemView {
 		ledgerEl.addEventListener('change', () => {
 			void this.switchLedger(ledgerEl.value);
 		});
-		const monthEl = top.createEl('input', {
-			cls: 'cb-month',
-			type: 'month',
-			value: this.month,
-			attr: { 'data-cb-month': '', 'aria-label': t('选择月份') },
+		// iOS Safari renders input[type=month] as a plain text box; chevrons work everywhere.
+		const monthNav = top.createDiv({ cls: 'cb-month', attr: { role: 'group', 'aria-label': t('选择月份') } });
+		const prevMonth = shiftMonth(this.month, -1);
+		const nextMonth = shiftMonth(this.month, 1);
+		// aria-labels are the target months: data, not copy, so no new i18n keys.
+		const prev = monthNav.createEl('button', {
+			cls: 'cb-month-btn',
+			attr: { 'data-cb-month-prev': '', 'aria-label': prevMonth, type: 'button' },
 		});
-		monthEl.addEventListener('change', () => {
-			if (isValidMonth(monthEl.value)) {
-				this.month = monthEl.value;
-				void this.refresh();
-			} else {
-				monthEl.value = this.month;
-			}
+		setIcon(prev, 'chevron-left');
+		monthNav.createSpan({ cls: 'cb-month-label', text: this.month, attr: { 'data-cb-month': '' } });
+		const next = monthNav.createEl('button', {
+			cls: 'cb-month-btn',
+			attr: { 'data-cb-month-next': '', 'aria-label': nextMonth, type: 'button' },
+		});
+		setIcon(next, 'chevron-right');
+		prev.addEventListener('click', () => {
+			this.month = shiftMonth(this.month, -1);
+			void this.refresh();
+		});
+		next.addEventListener('click', () => {
+			this.month = shiftMonth(this.month, 1);
+			void this.refresh();
 		});
 		const gear = top.createEl('button', {
 			cls: 'cb-gear',
@@ -124,9 +128,9 @@ export class CashbookView extends ItemView {
 					this.compose = kind;
 					void this.refresh();
 				},
-				onPickCategory: (name) => {
+				onPickCategory: (key) => {
 					this.tab = 'detail';
-					this.category = name;
+					this.category = key;
 					void this.refresh();
 				},
 			});
@@ -135,8 +139,8 @@ export class CashbookView extends ItemView {
 				txns,
 				categories,
 				filter: this.category,
-				onFilter: (name) => {
-					this.category = name;
+				onFilter: (key) => {
+					this.category = key;
 					void this.refresh();
 				},
 				onOpenTxn: (txn) => this.host.openAddModal({ ...txn }),

@@ -3,10 +3,12 @@ import { isValidDay } from '../dates';
 import type { Cents, LocatedTxn, Txn } from '../model';
 import { formatAmount, parseAmount } from './amount';
 
-const DAY_HEADING_RE = /^## (\d{4}-\d{2}-\d{2})(?=\s|$)/;
+const DAY_HEADING_RE = /^## (\d{4}-\d{1,2}-\d{1,2})(?=\s|$)/;
 const HEADING_RE = /^#{1,6}(?:\s|$)/;
+const SECTION_HEADING_RE = /^#{2,6}(?:\s|$)/;
+const FENCE_RE = /^\s*```/;
 const FIELD_RE = /\[(time|category|amount)::\s*([^\]]*)\]/g;
-const KNOWN_FIELD_RE = /\[(?:time|category|amount)::\s*[^\]]*\]/g;
+const TASK_RE = /^\[[ xX]\](?:\s|$)/;
 const TIME_RE = /^(\d{1,2}):(\d{2})$/;
 
 interface BlockTxn {
@@ -26,6 +28,8 @@ interface MonthDoc {
 	lines: string[];
 	blocks: DayBlock[];
 	eol: string;
+	/** First non-day H2+ heading outside fences; a new day must not land after it. */
+	section: number | null;
 }
 
 /** Keep line terminators attached so unrelated bytes survive every edit. */
@@ -46,10 +50,18 @@ function eolOf(line: string): string {
 function parseTxnBody(body: string, day: string): Txn | null {
 	if (!body.startsWith('- ') && !body.startsWith('* ')) return null;
 	const rest = body.slice(2);
+	if (TASK_RE.test(rest)) return null;
 	let category = '';
 	let amount: Cents | null = null;
 	let time = '';
+	const seen = new Set<string>();
+	const consumed: Array<[number, number]> = [];
 	for (const m of rest.matchAll(FIELD_RE)) {
+		// First match per key wins; later duplicates are note text, not fields.
+		if (seen.has(m[1])) continue;
+		seen.add(m[1]);
+		const start = m.index ?? 0;
+		consumed.push([start, start + m[0].length]);
 		if (m[1] === 'category') {
 			category = m[2].trim();
 		} else if (m[1] === 'amount') {
@@ -59,8 +71,15 @@ function parseTxnBody(body: string, day: string): Txn | null {
 			if (t && Number(t[1]) < 24 && Number(t[2]) < 60) time = t[1].padStart(2, '0') + ':' + t[2];
 		}
 	}
-	if (!category || amount === null) return null;
-	return { day, time, category, amount, note: rest.replace(KNOWN_FIELD_RE, '').trim() };
+	if (!category || amount === null || amount === 0) return null;
+	let note = '';
+	let prev = 0;
+	for (const [start, end] of consumed) {
+		note += rest.slice(prev, start);
+		prev = end;
+	}
+	note += rest.slice(prev);
+	return { day, time, category, amount, note: note.trim() };
 }
 
 /** Day headings of other months terminate a block but are never edit targets: the file name's month is authoritative. */
@@ -68,6 +87,8 @@ function scan(text: string, month: string): MonthDoc {
 	const lines = splitLines(text);
 	const blocks: DayBlock[] = [];
 	let current: DayBlock | null = null;
+	let section: number | null = null;
+	let inFence = false;
 	let crlf = 0;
 	let lf = 0;
 	for (let i = 0; i < lines.length; i++) {
@@ -75,21 +96,35 @@ function scan(text: string, month: string): MonthDoc {
 		if (raw.endsWith('\r\n')) crlf++;
 		else if (raw.endsWith('\n')) lf++;
 		const body = bodyOf(raw);
+		if (FENCE_RE.test(body)) {
+			inFence = !inFence;
+			continue;
+		}
+		if (inFence) continue;
 		const dayMatch = DAY_HEADING_RE.exec(body);
 		if (dayMatch || HEADING_RE.test(body)) {
 			if (current) current.end = i;
 			current = null;
-			if (dayMatch && isValidDay(dayMatch[1]) && dayMatch[1].startsWith(month + '-')) {
-				current = { day: dayMatch[1], heading: i, end: lines.length, txns: [] };
-				blocks.push(current);
+			let isDay = false;
+			if (dayMatch) {
+				const [y, m, d] = dayMatch[1].split('-');
+				const day = y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0');
+				if (isValidDay(day)) {
+					isDay = true;
+					if (day.startsWith(month + '-')) {
+						current = { day, heading: i, end: lines.length, txns: [] };
+						blocks.push(current);
+					}
+				}
 			}
+			if (!isDay && section === null && SECTION_HEADING_RE.test(body)) section = i;
 			continue;
 		}
 		if (!current) continue;
 		const txn = parseTxnBody(body, current.day);
 		if (txn) current.txns.push({ line: i, txn });
 	}
-	return { lines, blocks, eol: crlf > lf ? '\r\n' : '\n' };
+	return { lines, blocks, eol: crlf > lf ? '\r\n' : '\n', section };
 }
 
 function flatTxns(doc: MonthDoc): Array<{ block: DayBlock; line: number }> {
@@ -139,6 +174,14 @@ export function insertTxnLine(text: string, txn: Txn): string {
 		doc.lines.splice(next.heading, 0, ...block, doc.eol);
 		return doc.lines.join('');
 	}
+	// A new day belongs to the day region: after the last day block, or before
+	// the first non-day section, never after a trailing prose section.
+	const lastBlock = doc.blocks[doc.blocks.length - 1];
+	const at = lastBlock ? lastBlock.end : doc.section;
+	if (at !== null && at < doc.lines.length) {
+		doc.lines.splice(at, 0, ...block, doc.eol);
+		return doc.lines.join('');
+	}
 	if (doc.lines.length === 0) return block.join('');
 	let end = doc.lines.length;
 	while (end > 0 && bodyOf(doc.lines[end - 1]).trim() === '') end--;
@@ -159,7 +202,8 @@ export function replaceTxnLine(text: string, month: string, index: number, next:
 	return doc.lines.join('');
 }
 
-/** `index` is month-wide like replaceTxnLine; an emptied day loses its heading. */
+/** `index` is month-wide like replaceTxnLine; an emptied day loses its heading
+ * only when the heading is bare: user text after the date is prose and survives. */
 export function removeTxnLine(text: string, month: string, index: number): string {
 	const doc = scan(text, month);
 	const target = flatTxns(doc)[index];
@@ -167,6 +211,9 @@ export function removeTxnLine(text: string, month: string, index: number): strin
 	const { block, line } = target;
 	doc.lines.splice(line, 1);
 	if (block.txns.length === 1) {
+		const headingBody = bodyOf(doc.lines[block.heading]);
+		const m = DAY_HEADING_RE.exec(headingBody);
+		if (m && headingBody.slice(m[0].length).trim() !== '') return doc.lines.join('');
 		const end = block.end - 1;
 		let content = block.heading + 1;
 		while (content < end && bodyOf(doc.lines[content]).trim() === '') content++;

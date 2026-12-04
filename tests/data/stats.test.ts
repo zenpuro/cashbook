@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { byCategory, groupByDay, summarize } from '../../src/data/stats';
 import { cents } from '../../src/model';
+import { presetCategories } from '../../src/presets';
 import { located } from './helpers';
 
 describe('summarize', () => {
@@ -23,6 +24,8 @@ describe('summarize', () => {
 });
 
 describe('byCategory', () => {
+	const cats = presetCategories();
+
 	it('filters by kind, merges names, totals positive, sorts descending', () => {
 		const txns = [
 			located({ amount: cents(-1486) }),
@@ -30,22 +33,41 @@ describe('byCategory', () => {
 			located({ amount: cents(-990) }),
 			located({ amount: cents(800000), category: '工资' }),
 		];
-		expect(byCategory(txns, 'expense')).toEqual([
-			{ name: '餐饮', total: cents(2476), count: 2 },
-			{ name: '交通', total: cents(300), count: 1 },
+		expect(byCategory(txns, 'expense', cats)).toEqual([
+			{ key: 'food', name: '餐饮', total: cents(2476), count: 2 },
+			{ key: 'transport', name: '交通', total: cents(300), count: 1 },
 		]);
-		expect(byCategory(txns, 'income')).toEqual([{ name: '工资', total: cents(800000), count: 1 }]);
+		expect(byCategory(txns, 'income', cats)).toEqual([
+			{ key: 'salary', name: '工资', total: cents(800000), count: 1 },
+		]);
 	});
 
-	it('keeps unregistered category names verbatim', () => {
-		expect(byCategory([located({ category: '咖啡', amount: cents(-990) })], 'expense')).toEqual([
-			{ name: '咖啡', total: cents(990), count: 1 },
+	it('collapses id / zh / en aliases of one category into a single group', () => {
+		const txns = [
+			located({ category: '餐饮', amount: cents(-1000) }),
+			located({ category: 'food', amount: cents(-500) }, 1),
+			located({ category: 'Food', amount: cents(-250) }, 2),
+		];
+		expect(byCategory(txns, 'expense', cats)).toEqual([
+			{ key: 'food', name: '餐饮', total: cents(1750), count: 3 },
+		]);
+	});
+
+	it('keeps unregistered category names verbatim as key and name', () => {
+		expect(byCategory([located({ category: '咖啡', amount: cents(-990) })], 'expense', cats)).toEqual([
+			{ key: '咖啡', name: '咖啡', total: cents(990), count: 1 },
+		]);
+	});
+
+	it('groups unregistered names raw when the registry is empty', () => {
+		expect(byCategory([located({ amount: cents(-1486) })], 'expense', [])).toEqual([
+			{ key: '餐饮', name: '餐饮', total: cents(1486), count: 1 },
 		]);
 	});
 
 	it('returns [] when no txn matches the kind', () => {
-		expect(byCategory([located()], 'income')).toEqual([]);
-		expect(byCategory([], 'expense')).toEqual([]);
+		expect(byCategory([located()], 'income', cats)).toEqual([]);
+		expect(byCategory([], 'expense', cats)).toEqual([]);
 	});
 });
 

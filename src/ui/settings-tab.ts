@@ -36,6 +36,11 @@ function errorMessage(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
 
+/** Brackets in a name would break the `[field:: value]` line format on reparse. */
+function hasBrackets(name: string): boolean {
+	return name.includes('[') || name.includes(']');
+}
+
 export class CashbookSettingTab extends PluginSettingTab {
 	private store: LedgerStore;
 	private categoryKind: Kind = 'expense';
@@ -288,6 +293,10 @@ export class CashbookSettingTab extends PluginSettingTab {
 						new Notice(t('分类名称不能为空'));
 						return;
 					}
+					if (hasBrackets(name)) {
+						new Notice(t('分类名称不能包含 [ 或 ]'));
+						return;
+					}
 					if (resolveCategory(name, categories)) {
 						new Notice(t('分类名称已存在'));
 						return;
@@ -323,6 +332,10 @@ export class CashbookSettingTab extends PluginSettingTab {
 					new RenameCategoryModal(this.app, category.name, (name) => {
 						if (!name) {
 							new Notice(t('分类名称不能为空'));
+							return false;
+						}
+						if (hasBrackets(name)) {
+							new Notice(t('分类名称不能包含 [ 或 ]'));
 							return false;
 						}
 						const others = categories.filter((c) => c.id !== category.id);

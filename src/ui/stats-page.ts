@@ -10,7 +10,7 @@ export interface StatsPageOpts {
 	categories: Category[];
 	compose: Kind;
 	onCompose(kind: Kind): void;
-	onPickCategory(name: string): void;
+	onPickCategory(key: string): void;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -33,6 +33,9 @@ function card(parent: HTMLElement, key: string, label: string, value: string, co
 /** r chosen so the circumference is 100: dash values are percentages directly. */
 const DONUT_R = '15.91549431';
 
+/** Cycled so adjacent segments stay distinguishable past five categories. */
+const DONUT_OPACITIES = [1, 0.8, 0.6, 0.45, 0.3];
+
 function donut(parts: Array<{ total: number }>, total: number, colorVar: string): SVGSVGElement {
 	const svg = svgEl('svg', { viewBox: '0 0 42 42', class: 'cb-donut', role: 'img' });
 	if (parts.length === 0) {
@@ -52,7 +55,7 @@ function donut(parts: Array<{ total: number }>, total: number, colorVar: string)
 					cx: '21', cy: '21', r: DONUT_R, fill: 'none',
 					stroke: 'var(' + colorVar + ')',
 					'stroke-width': '5.5',
-					'stroke-opacity': String(Math.max(0.35, 1 - idx * 0.13)),
+					'stroke-opacity': String(DONUT_OPACITIES[idx % DONUT_OPACITIES.length]),
 					'stroke-dasharray': dash + ' ' + (100 - dash),
 					'stroke-dashoffset': String(25 - acc),
 				}),
@@ -91,7 +94,7 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 		btn.addEventListener('click', () => opts.onCompose(kind));
 	}
 
-	const parts = byCategory(opts.txns, opts.compose);
+	const parts = byCategory(opts.txns, opts.compose, opts.categories);
 	const total = parts.reduce((s, p) => s + p.total, 0);
 	const colorVar = opts.compose === 'expense' ? '--cb-expense' : '--cb-income';
 	const colorCls = opts.compose === 'expense' ? 'cb-expense' : 'cb-income';
@@ -106,7 +109,7 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 	const max = parts[0].total;
 	for (const p of parts) {
 		const row = list.createEl('button', { cls: 'cb-bar-row', attr: { 'data-cb-bar': p.name, type: 'button' } });
-		const disp = categoryDisplay(p.name, opts.categories);
+		const disp = categoryDisplay(p.key, opts.categories);
 		const iconEl = row.createDiv('cb-bar-icon ' + colorCls);
 		setIcon(iconEl, disp.icon);
 		const mid = row.createDiv('cb-bar-mid');
@@ -117,6 +120,6 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 		track.createDiv('cb-bar-fill ' + colorCls).setCssStyles({ width: ((p.total / max) * 100).toFixed(1) + '%' });
 		row.createDiv({ cls: 'cb-bar-amount', text: formatAmount(p.total) });
 		setIcon(row.createDiv('cb-bar-chev'), 'chevron-right');
-		row.addEventListener('click', () => opts.onPickCategory(p.name));
+		row.addEventListener('click', () => opts.onPickCategory(p.key));
 	}
 }

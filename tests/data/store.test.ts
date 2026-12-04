@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { App } from 'obsidian';
 import { App as MockApp, TFile, TFolder } from '../mocks/obsidian';
 import { CashbookStore } from '../../src/data/store';
@@ -274,6 +274,17 @@ describe('ledger management', () => {
 	it('deleteLedger on a missing folder is a no-op', async () => {
 		const { store } = makeStore();
 		await expect(store.deleteLedger('不存在')).resolves.toBeUndefined();
+	});
+
+	it('deleteLedger trashes through fileManager, honoring the user trash preference', async () => {
+		const { store, app, vault } = makeStore();
+		await store.addTxn('旅行', txn());
+		const trashFile = vi.spyOn(app.fileManager, 'trashFile');
+		await store.deleteLedger('旅行');
+		expect(trashFile).toHaveBeenCalledTimes(1);
+		expect(trashFile.mock.calls[0][0].path).toBe('Cashbook/旅行');
+		expect(vault.files.has('Cashbook/旅行/2026-12.md')).toBe(false);
+		expect(await store.getMonth('旅行', MONTH)).toEqual([]);
 	});
 
 	it('refuses to update or remove through another ledger\'s location', async () => {

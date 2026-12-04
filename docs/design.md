@@ -94,6 +94,17 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 - `src/i18n-en.ts`：扫描 src/ 全部 `t('…')` 调用点，补全 EN 词典。测试：遍历源码提取 key，断言无遗漏（读文件用 node:fs，tests 里允许）。
 - 分类显示名：zh 用 name，en 用 nameEn || name（写一个本地 helper，不改共享文件）。
 
+## 修复轮契约（审计后，D/E 必须遵守）
+
+- `src/model.ts` 新增 `categoryKey(name, categories)`：已注册→id，未注册→原名。统计与明细筛选一律按 key 分组/匹配。
+- `stats.byCategory(txns, kind, categories)` 返回 `{key, name, total, count}[]`（name 为注册表规范名或原名，降序）。UI 用 key 反查 Category 取图标与本地化显示名。
+- codec 解析规则修订：同名字段**第一个**生效（备注里的假字段不再篡改）；代码围栏 ``` 内的行不解析；`- [ ]` 任务行不解析；金额 0 不解析；日标题允许不补零（`2026-12-4` 归一化）；amount 允许千分位逗号（`1,000`）。
+- codec 写入修订：删空日时若日标题带用户附加文字（`## 2026-12-04 生日`）保留标题；交易行的缩进子行保留；EOF 追加新日时插在最后一个本日块之后、或首个非日标题之前（避免落进 trailing `## 备注` 之后）。
+- 月份控件改为 ‹ 标签 › 按钮（`data-cb-month-prev` / `data-cb-month-next` / 标签 `data-cb-month`），iOS Safari 不支持 input[type=month]。
+- `refreshAll()` 同时刷新打开的记一笔弹窗：add-modal.ts 导出 `refreshAddModals()`，main.ts 调用。
+- 设置边界：自定义分类名拒绝含 `[` 或 `]`；main.ts loadSettings 逐字段防御性解析（ledgers 非空字符串数组、categories 对象、颜色字符串、locale 枚举），坏字段回退默认。
+- 删除账本用 `app.fileManager.trashFile`（尊重用户 trash 偏好）。
+
 ## main.ts 接线契约（B 必须按此导出）
 
 - `src/ui/view.ts`：`export const VIEW_TYPE = 'cashbook-view'`；`export class CashbookView extends ItemView`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`，公开方法 `render(): void`（重绘当前 tab，供 refreshAll 调用）。

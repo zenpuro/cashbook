@@ -1,14 +1,14 @@
 /** Amount parsing and display. Shared primitive; owner: operator. */
 import { cents, type Cents } from '../model';
 
-const AMOUNT_RE = /^[+-]?\d+(\.\d{1,2})?$/;
+const AMOUNT_RE = /^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/;
 
 /** Parse a decimal string into cents. Returns null for invalid input. */
 export function parseAmount(text: string): Cents | null {
 	const s = text.trim();
 	if (!AMOUNT_RE.test(s)) return null;
 	const neg = s.startsWith('-');
-	const body = s.replace(/^[+-]/, '');
+	const body = s.replace(/^[+-]/, '').replace(/,/g, '');
 	const [whole, frac = ''] = body.split('.');
 	const value = Number(whole) * 100 + Number((frac + '00').slice(0, 2));
 	if (!Number.isSafeInteger(value)) return null;

@@ -1,4 +1,4 @@
-import { Modal, Notice, setIcon, type App } from 'obsidian';
+import { Modal, Notice, setIcon } from 'obsidian';
 import type { CashbookHost } from '../contracts';
 import { formatAmount } from '../data/amount';
 import { isValidDay, nowTimeStr, todayStr } from '../dates';
@@ -8,10 +8,6 @@ import { evaluateExpression } from './calculator';
 import { categoryDisplay } from './detail-page';
 
 export type AddPrefill = Partial<Txn> & { kind?: Kind; loc?: TxnLocation };
-
-function isCashbookHost(x: App | CashbookHost | AddPrefill | undefined): x is CashbookHost {
-	return !!x && 'store' in x && 'settings' in x;
-}
 
 const OP_SYMBOL: Record<string, string> = { add: '+', sub: '−', mul: '×', div: '÷' };
 const OP_TAIL = /[+\-−×÷]$/;
@@ -45,29 +41,20 @@ export function pressKey(expr: string, key: string): string {
 	}
 }
 
-export class AddModal extends Modal {
-	private host: CashbookHost;
-	private prefill?: AddPrefill;
-	private refreshGrid: (() => void) | null;
+const openModals = new Set<AddModal>();
 
-	constructor(app: App, host: CashbookHost, prefill?: AddPrefill);
-	/** Legacy shape: main.ts still calls (host, prefill); delete once the operator migrates it. */
-	constructor(host: CashbookHost, prefill?: AddPrefill);
+export class AddModal extends Modal {
+	private refreshGrid: (() => void) | null = null;
+
 	constructor(
-		appOrHost: App | CashbookHost,
-		hostOrPrefill?: CashbookHost | AddPrefill,
-		maybePrefill?: AddPrefill,
+		private host: CashbookHost,
+		private prefill?: AddPrefill,
 	) {
-		const legacyHost = isCashbookHost(appOrHost) ? appOrHost : null;
-		const host = legacyHost ?? (isCashbookHost(hostOrPrefill) ? hostOrPrefill : null);
-		if (!host) throw new Error('AddModal requires a CashbookHost');
 		super(host.app);
-		this.host = host;
-		this.prefill = legacyHost ? (isCashbookHost(hostOrPrefill) ? undefined : hostOrPrefill) : maybePrefill;
-		this.refreshGrid = null;
 	}
 
 	onOpen(): void {
+		openModals.add(this);
 		const { contentEl, modalEl } = this;
 		let kind: Kind = this.prefill?.kind ?? (this.prefill?.amount != null ? kindOf(this.prefill.amount) : 'expense');
 		let expr = this.prefill?.amount != null ? formatAmount(this.prefill.amount) : '';
@@ -268,16 +255,22 @@ export class AddModal extends Modal {
 	}
 
 	onClose(): void {
+		openModals.delete(this);
 		this.refreshGrid = null;
 		this.contentEl.empty();
 		this.modalEl.removeClass('cb-modal', 'cb-modal-income');
 		this.modalEl.removeAttribute('data-cb-modal');
 	}
 
-	/** main.ts refreshAll() calls this so an open modal follows settings changes. */
+	/** refreshAddModals() calls this so an open modal follows settings changes. */
 	refresh(): void {
 		this.containerEl.style.setProperty('--cb-expense', this.host.settings.expenseColor);
 		this.containerEl.style.setProperty('--cb-income', this.host.settings.incomeColor);
 		this.refreshGrid?.();
 	}
+}
+
+/** main.ts refreshAll() calls this so open modals follow settings changes. */
+export function refreshAddModals(): void {
+	for (const modal of openModals) modal.refresh();
 }

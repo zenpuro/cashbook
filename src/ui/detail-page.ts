@@ -3,7 +3,7 @@ import { formatAmount, formatSigned } from '../data/amount';
 import { groupByDay, summarize } from '../data/stats';
 import { todayStr, weekdayName } from '../dates';
 import { getLocale, t } from '../i18n';
-import { kindOf, resolveCategory, type Category, type LocatedTxn } from '../model';
+import { categoryKey, kindOf, resolveCategory, type Category, type LocatedTxn } from '../model';
 
 /** Canonical display of a raw category name; unregistered names keep their name with a tag icon. */
 export function categoryDisplay(name: string, categories: Category[]): { icon: string; label: string } {
@@ -15,9 +15,9 @@ export function categoryDisplay(name: string, categories: Category[]): { icon: s
 export interface DetailPageOpts {
 	txns: LocatedTxn[];
 	categories: Category[];
-	/** Raw category name; '' shows all. */
+	/** Category key: registry id, or raw name when unregistered; '' shows all. */
 	filter: string;
-	onFilter(name: string): void;
+	onFilter(key: string): void;
 	onOpenTxn(txn: LocatedTxn): void;
 }
 
@@ -32,18 +32,24 @@ function dayLabel(day: string): string {
 
 export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): void {
 	const { txns, categories, filter } = opts;
-	const visible = filter ? txns.filter((x) => x.category === filter) : txns;
+	const visible = filter ? txns.filter((x) => categoryKey(x.category, categories) === filter) : txns;
 
 	const filterEl = container.createEl('select', {
 		cls: 'cb-filter',
 		attr: { 'data-cb-filter': '', 'aria-label': t('分类筛选') },
 	});
 	filterEl.createEl('option', { value: '', text: t('全部分类') });
-	const names = new Set<string>();
-	for (const c of categories) names.add(c.name);
-	for (const x of txns) names.add(x.category);
-	for (const name of names) {
-		filterEl.createEl('option', { value: name, text: categoryDisplay(name, categories).label });
+	// One option per key so aliases (id / zh / en) of one category collapse.
+	const options = new Map<string, string>();
+	for (const c of categories) {
+		if (!options.has(c.id)) options.set(c.id, categoryDisplay(c.id, categories).label);
+	}
+	for (const x of txns) {
+		const key = categoryKey(x.category, categories);
+		if (!options.has(key)) options.set(key, categoryDisplay(key, categories).label);
+	}
+	for (const [key, label] of options) {
+		filterEl.createEl('option', { value: key, text: label });
 	}
 	filterEl.value = filter;
 	filterEl.addEventListener('change', () => opts.onFilter(filterEl.value));

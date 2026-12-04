@@ -34,6 +34,7 @@ export const EN: Record<string, string> = {
 	添加分类: 'Add category',
 	分类名称不能为空: 'Category name cannot be empty',
 	分类名称已存在: 'A category with this name already exists',
+	'分类名称不能包含 [ 或 ]': 'Category names cannot contain [ or ]',
 	改名: 'Rename',
 	换图标: 'Change icon',
 	重命名分类: 'Rename category',

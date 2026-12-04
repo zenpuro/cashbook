@@ -76,3 +76,9 @@ export function resolveCategory(name: string, categories: Category[]): Category 
 	}
 	return null;
 }
+
+/** Grouping identity: registry id when known, raw name otherwise. Aliases
+ * (id / zh / en) of one category collapse to one bar and one filter. */
+export function categoryKey(name: string, categories: Category[]): string {
+	return resolveCategory(name, categories)?.id ?? name;
+}

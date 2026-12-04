@@ -128,7 +128,8 @@ export class CashbookStore implements DataStore {
 	async deleteLedger(ledger: string): Promise<void> {
 		const dir = this.ledgerDir(ledger);
 		const folder = this.app.vault.getAbstractFileByPath(dir);
-		if (folder) await this.app.vault.trash(folder, false);
+		// fileManager.trashFile honors the user's system/local trash preference.
+		if (folder) await this.app.fileManager.trashFile(folder);
 		this.clearCacheUnder(dir);
 	}
 

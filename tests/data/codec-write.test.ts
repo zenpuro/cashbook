@@ -45,6 +45,38 @@ describe('insertTxnLine', () => {
 		expect(insertTxnLine(BASE, next)).toBe(BASE + '\n## 2026-12-06\n' + serializeTxnLine(next) + '\n');
 	});
 
+	it('inserts a new day before a trailing non-day section, never after it', () => {
+		const text = '## 2026-12-04\n' + A + '\n\n## 备注\n随手记\n';
+		const next = txn({ day: '2026-12-06', note: 'new' });
+		expect(insertTxnLine(text, next)).toBe(
+			'## 2026-12-04\n' + A + '\n\n## 2026-12-06\n' + serializeTxnLine(next) + '\n\n## 备注\n随手记\n',
+		);
+	});
+
+	it('inserts a new day before a trailing section even when no day exists yet', () => {
+		const text = '# 十二月\n\n## 备注\n随手记\n';
+		expect(insertTxnLine(text, txn())).toBe(
+			'# 十二月\n\n## 2026-12-04\n' + serializeTxnLine(txn()) + '\n\n## 备注\n随手记\n',
+		);
+	});
+
+	it('inserts a new day after the last day block when a foreign-month heading follows', () => {
+		const text = '## 2026-12-04\n' + A + '\n\n## 2027-01-01\n- x\n';
+		const next = txn({ day: '2026-12-06', note: 'new' });
+		expect(insertTxnLine(text, next)).toBe(
+			'## 2026-12-04\n' + A + '\n\n## 2026-12-06\n' + serializeTxnLine(next) + '\n\n## 2027-01-01\n- x\n',
+		);
+	});
+
+	it('edits an unpadded day heading through its normalized day', () => {
+		const text = '## 2026-12-4\n' + A + '\n';
+		const next = txn({ note: '改' });
+		expect(replaceTxnLine(text, MONTH, 0, next)).toBe('## 2026-12-4\n' + serializeTxnLine(next) + '\n');
+		const added = txn({ note: '追加' });
+		expect(insertTxnLine(text, added)).toBe('## 2026-12-4\n' + A + '\n' + serializeTxnLine(added) + '\n');
+		expect(removeTxnLine(text, MONTH, 0)).toBe('');
+	});
+
 	it('creates the file content from empty text', () => {
 		expect(insertTxnLine('', txn())).toBe('## 2026-12-04\n' + serializeTxnLine(txn()) + '\n');
 	});
@@ -119,6 +151,26 @@ describe('removeTxnLine', () => {
 		expect(removeTxnLine(text, MONTH, 0)).toBe('今天心情不错\n');
 	});
 
+	it('keeps a day heading that carries user text when the last txn goes', () => {
+		const text = '## 2026-12-04 生日\n' + A + '\n';
+		expect(removeTxnLine(text, MONTH, 0)).toBe('## 2026-12-04 生日\n');
+	});
+
+	it('keeps an annotated heading together with its prose', () => {
+		const text = '## 2026-12-04 生日\n\n蛋糕预订\n' + A + '\n\n## 2026-12-05\n' + C + '\n';
+		expect(removeTxnLine(text, MONTH, 0)).toBe('## 2026-12-04 生日\n\n蛋糕预订\n\n## 2026-12-05\n' + C + '\n');
+	});
+
+	it('keeps indented child lines of a removed txn', () => {
+		const text = '## 2026-12-04\n' + A + '\n\t- 发票明细\n  附注\n' + B + '\n';
+		expect(removeTxnLine(text, MONTH, 0)).toBe('## 2026-12-04\n\t- 发票明细\n  附注\n' + B + '\n');
+	});
+
+	it('keeps indented child lines even when the bare day heading goes', () => {
+		const text = '## 2026-12-04\n' + A + '\n\t- 发票明细\n';
+		expect(removeTxnLine(text, MONTH, 0)).toBe('\t- 发票明细\n');
+	});
+
 	it('returns the text unchanged for an out-of-range index', () => {
 		expect(removeTxnLine(BASE, MONTH, 9)).toBe(BASE);
 	});
@@ -149,10 +201,8 @@ describe('surgical writes on a hand-edited file', () => {
 		expect(result.replace(serializeTxnLine(next), A)).toBe(TEXT);
 	});
 
-	it('remove takes only the txn line and the emptied day heading', () => {
-		expect(removeTxnLine(TEXT, MONTH, 0)).toBe(
-			TEXT.replace('## 2026-12-04 周五\n\n', '').replace(A + '\n', ''),
-		);
+	it('remove takes only the txn line; the annotated heading survives', () => {
+		expect(removeTxnLine(TEXT, MONTH, 0)).toBe(TEXT.replace(A + '\n', ''));
 	});
 });
 

@@ -3,14 +3,15 @@ import { Notice } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
 import { monthOf, todayStr } from '../../src/dates';
 import { cents, type LocatedTxn } from '../../src/model';
-import { AddModal, pressKey, type AddPrefill } from '../../src/ui/add-modal';
+import { AddModal, pressKey, refreshAddModals, type AddPrefill } from '../../src/ui/add-modal';
+import { setLocale } from '../../src/i18n';
 import { flush, LEDGER, makeHost, q } from './helpers';
 
 const DAY = todayStr();
 const PATH = 'Cashbook/' + LEDGER + '/' + monthOf(DAY) + '.md';
 
 function openModal(host: CashbookHost, prefill?: AddPrefill): AddModal {
-	const modal = new AddModal(host.app, host, prefill);
+	const modal = new AddModal(host, prefill);
 	modal.open();
 	document.body.appendChild(modal.containerEl);
 	return modal;
@@ -38,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	setLocale('zh');
 	document.body.innerHTML = '';
 });
 
@@ -67,17 +69,6 @@ describe('pressKey reducer', () => {
 });
 
 describe('AddModal: new entry', () => {
-	it('supports the legacy (host, prefill) constructor used by main.ts', async () => {
-		const { host, app } = makeHost();
-		const modal = new AddModal(host);
-		modal.open();
-		document.body.appendChild(modal.containerEl);
-		press(modal, '5');
-		q(modal.modalEl, '[data-cb-key="confirm"]').click();
-		await flush();
-		expect(app.vault.files.get(PATH)).toContain('[amount:: -5.00]');
-	});
-
 	it('defaults to expense, today, first category and zero amount', () => {
 		const { host } = makeHost();
 		const modal = openModal(host);
@@ -238,5 +229,29 @@ describe('AddModal: edit mode', () => {
 		const cell = q(modal.modalEl, '[data-cb-category="咖啡"]');
 		expect(cell.classList.contains('is-active')).toBe(true);
 		expect(q(cell, '.cb-cell-icon').getAttribute('data-icon')).toBe('tag');
+	});
+});
+
+describe('refreshAddModals', () => {
+	it('re-renders the grid and colors of open modals when settings change', () => {
+		const { host, settings } = makeHost();
+		const modal = openModal(host);
+		settings.categories[LEDGER].push({ id: 'custom-1', kind: 'expense', icon: 'coffee', name: '咖啡', nameEn: '', preset: false });
+		settings.expenseColor = '#123456';
+		refreshAddModals();
+		expect(q(modal.modalEl, '[data-cb-category="咖啡"]')).toBeTruthy();
+		expect(q(modal.modalEl, '.cb-cell.is-active').getAttribute('data-cb-category')).toBe('餐饮');
+		expect(modal.containerEl.style.getPropertyValue('--cb-expense')).toBe('#123456');
+	});
+
+	it('re-labels the grid after a locale switch and skips closed modals', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		setLocale('en');
+		refreshAddModals();
+		expect(q(modal.modalEl, '[data-cb-category="Food"]')).toBeTruthy();
+		modal.close();
+		expect(() => refreshAddModals()).not.toThrow();
+		expect(modal.contentEl.childNodes).toHaveLength(0);
 	});
 });

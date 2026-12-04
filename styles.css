@@ -35,11 +35,20 @@
 }
 
 .cb-month {
+	display: flex;
+	align-items: center;
 	min-height: 44px;
-	max-width: 150px;
 }
 
-.cb-gear {
+.cb-month-label {
+	min-width: 7ch;
+	text-align: center;
+	color: var(--text-normal);
+	font-variant-numeric: tabular-nums;
+}
+
+.cb-gear,
+.cb-month-btn {
 	min-width: 44px;
 	min-height: 44px;
 	display: flex;
@@ -52,7 +61,8 @@
 	cursor: pointer;
 }
 
-.cb-gear:hover {
+.cb-gear:hover,
+.cb-month-btn:hover {
 	color: var(--text-normal);
 }
 
@@ -61,7 +71,8 @@
 .cb-page {
 	flex: 1;
 	overflow-y: auto;
-	padding: 12px;
+	/* The FAB floats over the page bottom; padding lets the last row scroll clear of it. */
+	padding: 12px 12px 76px;
 }
 
 .cb-empty {
@@ -490,7 +501,8 @@
 	grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
 	gap: 8px;
 	padding: 12px 16px;
-	max-height: 220px;
+	/* vh cap keeps the grid short on phones so the keypad stays near the fold. */
+	max-height: min(220px, 30vh);
 	overflow-y: auto;
 }
 
@@ -567,6 +579,11 @@
 }
 
 .cb-keypad {
+	/* Sticky pins keypad + confirm to the scrollport bottom when the modal
+	   overflows a phone viewport; inert when the content fits. */
+	position: sticky;
+	bottom: 0;
+	z-index: var(--layer-cover);
 	display: grid;
 	grid-template-columns: repeat(4, 1fr);
 	gap: 1px;
@@ -611,6 +628,19 @@
 
 .cb-key-confirm:disabled {
 	opacity: 0.6;
+}
+
+/* Icon picker (settings modal) */
+
+.cb-icon-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+	gap: 8px;
+}
+
+.cb-icon-cell {
+	width: 48px;
+	height: 48px;
 }
 
 /* Narrow pane: single column cards, roomier keys */

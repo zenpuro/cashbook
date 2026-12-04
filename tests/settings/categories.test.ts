@@ -57,6 +57,9 @@ describe('category add', () => {
 		['', '分类名称不能为空'],
 		['餐饮', '分类名称已存在'],
 		['工资', '分类名称已存在'],
+		['X] [amount:: 999', '分类名称不能包含 [ 或 ]'],
+		['[宠物', '分类名称不能包含 [ 或 ]'],
+		['宠物]', '分类名称不能包含 [ 或 ]'],
 	])('rejects invalid category name %j', async (name, notice) => {
 		const { settings, container } = makeTab();
 		const before = categories(settings).length;
@@ -97,6 +100,22 @@ describe('category rename', () => {
 		await flush();
 		expect(added?.name).toBe('宠物');
 		expect(notices()).toContain('分类名称已存在');
+		expect(modal.contentEl.childElementCount).toBeGreaterThan(0);
+	});
+
+	it('rejects bracket characters in a rename and keeps the modal open', async () => {
+		const { settings, container } = makeTab();
+		addCategory(container, '宠物');
+		await flush();
+		const added = categories(settings).find((c) => c.name === '宠物');
+		const row = q(container, `[data-cb-cat-row="${added?.id}"]`);
+		button(row, '改名').click();
+		const modal = lastModal();
+		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), 'X] [amount:: 999');
+		button(modal.contentEl, '保存').click();
+		await flush();
+		expect(added?.name).toBe('宠物');
+		expect(notices()).toContain('分类名称不能包含 [ 或 ]');
 		expect(modal.contentEl.childElementCount).toBeGreaterThan(0);
 	});
 
