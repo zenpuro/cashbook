@@ -1,0 +1,29 @@
+# Cashbook
+
+Obsidian 零门槛记账插件：3 秒记一笔（计算器键盘），人可读月度 Markdown 是一等公民。代码在本仓库原地开发。
+
+## 常用命令
+
+- `npm run lint` — ESLint（官方同款 `eslint-plugin-obsidianmd`），src 必须 **0 errors**
+- `npm run build` — `tsc --noEmit` + esbuild production 打包出 `main.js`
+- `npm test` — Vitest（jsdom + `tests/mocks/obsidian.ts` 运行时桩）
+
+## 目录
+
+- `src/` — `main.ts` 接线；`model.ts` / `contracts.ts` / `presets.ts` / `dates.ts` / `i18n.ts` 为共享契约；`data/`（codec / store / stats / amount）；`ui/`（view / stats-page / detail-page / add-modal / calculator / settings-tab / icon-picker）
+- `tests/` — 与 src 对应 + `mocks/obsidian.ts`（含 MockVault）
+- `docs/design.md` — 存储格式与模块契约。**改数据格式或跨模块接口前先读它并同步更新。**
+
+## 存储格式（不可随意破坏）
+
+`<rootDir>/<账本>/YYYY-MM.md`，按日 `## YYYY-MM-DD` 分组，交易行：
+`- [time:: HH:mm] [category:: 名称] [amount:: ±十进制] 备注`。符号即类型（负=支出）。
+写入是行级外科手术，用户手写的散文与未知字段必须逐字节保留。
+
+## 约定
+
+- 版本号同步三处：`manifest.json` / `package.json` / `versions.json`
+- git tag 与 `manifest.json` 的 `version` 一致，不带 `v` 前缀
+- 金额一律整数分（`Cents` 品牌类型），禁止浮点元参与运算
+- 所有 UI 文案走 `t('中文')`，英文词典在 `src/i18n-en.ts`
+- 临时验证产物写 `D:\repo\zenpuro\home\temp\`，不污染用户真实 vault
