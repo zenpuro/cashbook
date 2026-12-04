@@ -94,6 +94,16 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 - `src/i18n-en.ts`：扫描 src/ 全部 `t('…')` 调用点，补全 EN 词典。测试：遍历源码提取 key，断言无遗漏（读文件用 node:fs，tests 里允许）。
 - 分类显示名：zh 用 name，en 用 nameEn || name（写一个本地 helper，不改共享文件）。
 
+## 验证标记（B/C 必须落这些 data-* 属性，CDP 验证脚本依赖它们）
+
+- 视图容器 `data-cb-view`；底部 tab `data-cb-tab="stats"|"detail"`
+- 顶栏：账本 `data-cb-ledger`（select）、月份 `data-cb-month`（input[type=month]）、设置齿轮 `data-cb-settings`
+- 浮动记一笔按钮 `data-cb-add`
+- 记一笔弹窗根 `data-cb-modal="add"`；kind 切换 `data-cb-kind="expense"|"income"`；日期 `data-cb-date`；金额显示 `data-cb-amount`；表达式 `data-cb-expr`；备注 `data-cb-note`；分类格 `data-cb-category="<显示名>"`；键盘键 `data-cb-key="0"…"9"|"."|"back"|"add"|"sub"|"mul"|"div"|"confirm"`；编辑态删除 `data-cb-delete`
+- 统计页：汇总 `data-cb-total="income"|"expense"|"balance"`；构成切换 `data-cb-compose="expense"|"income"`；分类条 `data-cb-bar="<分类名>"`
+- 明细页：行 `data-cb-txn`；日分组 `data-cb-day="YYYY-MM-DD"`；分类筛选 `data-cb-filter`
+- 设置页分区 `data-cb-section="general"|"ledgers"|"colors"|"categories"`；根目录输入 `data-cb-root`；应用按钮 `data-cb-root-apply`；新增账本 `data-cb-ledger-add`；颜色 `data-cb-color="expense"|"income"`
+
 ## 验收（每个工作流自己的 bar）
 
 - `npx tsc --noEmit --skipLibCheck` 0 错误（含自己写的测试）。

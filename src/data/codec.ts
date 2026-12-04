@@ -1,0 +1,172 @@
+/** Parse and surgical line-level edits of monthly markdown. Pure string transforms. */
+import { isValidDay } from '../dates';
+import type { Cents, LocatedTxn, Txn } from '../model';
+import { formatAmount, parseAmount } from './amount';
+
+const DAY_HEADING_RE = /^## (\d{4}-\d{2}-\d{2})(?=\s|$)/;
+const HEADING_RE = /^#{1,6}(?:\s|$)/;
+const FIELD_RE = /\[(time|category|amount)::\s*([^\]]*)\]/g;
+const KNOWN_FIELD_RE = /\[(?:time|category|amount)::\s*[^\]]*\]/g;
+const TIME_RE = /^(\d{1,2}):(\d{2})$/;
+
+interface BlockTxn {
+	line: number;
+	txn: Txn;
+}
+
+interface DayBlock {
+	day: string;
+	heading: number;
+	/** Exclusive end: next heading of any kind, or EOF. */
+	end: number;
+	txns: BlockTxn[];
+}
+
+interface MonthDoc {
+	lines: string[];
+	blocks: DayBlock[];
+	eol: string;
+}
+
+/** Keep line terminators attached so unrelated bytes survive every edit. */
+function splitLines(text: string): string[] {
+	return text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+}
+
+function bodyOf(line: string): string {
+	if (line.endsWith('\r\n')) return line.slice(0, -2);
+	if (line.endsWith('\n')) return line.slice(0, -1);
+	return line;
+}
+
+function eolOf(line: string): string {
+	return line.endsWith('\r\n') ? '\r\n' : '\n';
+}
+
+function parseTxnBody(body: string, day: string): Txn | null {
+	if (!body.startsWith('- ') && !body.startsWith('* ')) return null;
+	let category = '';
+	let amount: Cents | null = null;
+	let time = '';
+	for (const m of body.matchAll(FIELD_RE)) {
+		if (m[1] === 'category') {
+			category = m[2].trim();
+		} else if (m[1] === 'amount') {
+			amount = parseAmount(m[2]);
+		} else {
+			const t = TIME_RE.exec(m[2].trim());
+			if (t && Number(t[1]) < 24 && Number(t[2]) < 60) time = t[1].padStart(2, '0') + ':' + t[2];
+		}
+	}
+	if (!category || amount === null) return null;
+	return { day, time, category, amount, note: body.replace(KNOWN_FIELD_RE, '').trim() };
+}
+
+/** Day headings of other months terminate a block but are never edit targets: the file name's month is authoritative. */
+function scan(text: string, month: string): MonthDoc {
+	const lines = splitLines(text);
+	const blocks: DayBlock[] = [];
+	let current: DayBlock | null = null;
+	let crlf = 0;
+	let lf = 0;
+	for (let i = 0; i < lines.length; i++) {
+		const raw = lines[i];
+		if (raw.endsWith('\r\n')) crlf++;
+		else if (raw.endsWith('\n')) lf++;
+		const body = bodyOf(raw);
+		const dayMatch = DAY_HEADING_RE.exec(body);
+		if (dayMatch || HEADING_RE.test(body)) {
+			if (current) current.end = i;
+			current = null;
+			if (dayMatch && isValidDay(dayMatch[1]) && dayMatch[1].startsWith(month + '-')) {
+				current = { day: dayMatch[1], heading: i, end: lines.length, txns: [] };
+				blocks.push(current);
+			}
+			continue;
+		}
+		if (!current) continue;
+		const txn = parseTxnBody(body, current.day);
+		if (txn) current.txns.push({ line: i, txn });
+	}
+	return { lines, blocks, eol: crlf > lf ? '\r\n' : '\n' };
+}
+
+function flatTxns(doc: MonthDoc): Array<{ block: DayBlock; line: number }> {
+	return doc.blocks.flatMap((block) => block.txns.map((t) => ({ block, line: t.line })));
+}
+
+export function parseMonth(text: string, file: string, month: string): LocatedTxn[] {
+	const doc = scan(text, month);
+	const out: LocatedTxn[] = [];
+	const indexByDay = new Map<string, number>();
+	for (const block of doc.blocks) {
+		for (const t of block.txns) {
+			const index = indexByDay.get(block.day) ?? 0;
+			indexByDay.set(block.day, index + 1);
+			out.push({ ...t.txn, loc: { file, day: block.day, index } });
+		}
+	}
+	return out;
+}
+
+export function serializeTxnLine(txn: Txn): string {
+	const sign = txn.amount < 0 ? '-' : '';
+	let line = '- ';
+	if (txn.time) line += `[time:: ${txn.time}] `;
+	line += `[category:: ${txn.category}] [amount:: ${sign}${formatAmount(txn.amount)}]`;
+	if (txn.note) line += ' ' + txn.note;
+	return line;
+}
+
+export function insertTxnLine(text: string, txn: Txn): string {
+	const doc = scan(text, txn.day.slice(0, 7));
+	const line = serializeTxnLine(txn);
+	const blocks = doc.blocks.filter((b) => b.day === txn.day);
+	const last = blocks[blocks.length - 1];
+	if (last) {
+		let at = last.end;
+		while (at > last.heading + 1 && bodyOf(doc.lines[at - 1]).trim() === '') at--;
+		doc.lines.splice(at, 0, line + eolOf(doc.lines[at - 1]));
+		return doc.lines.join('');
+	}
+	const block = ['## ' + txn.day + doc.eol, line + doc.eol];
+	const next = doc.blocks.find((b) => b.day > txn.day);
+	if (next) {
+		doc.lines.splice(next.heading, 0, ...block, doc.eol);
+		return doc.lines.join('');
+	}
+	if (doc.lines.length === 0) return block.join('');
+	let end = doc.lines.length;
+	while (end > 0 && bodyOf(doc.lines[end - 1]).trim() === '') end--;
+	const head = doc.lines.slice(0, end);
+	const tail = head[head.length - 1];
+	head[head.length - 1] = bodyOf(tail) + eolOf(tail);
+	head.push(doc.eol);
+	return head.concat(block).join('');
+}
+
+/** `index` is the position among all txn lines of the month, in parseMonth order. */
+export function replaceTxnLine(text: string, month: string, index: number, next: Txn): string {
+	const doc = scan(text, month);
+	const target = flatTxns(doc)[index];
+	if (!target) return text;
+	doc.lines[target.line] = serializeTxnLine(next) + eolOf(doc.lines[target.line]);
+	return doc.lines.join('');
+}
+
+/** `index` is month-wide like replaceTxnLine; an emptied day loses its heading. */
+export function removeTxnLine(text: string, month: string, index: number): string {
+	const doc = scan(text, month);
+	const target = flatTxns(doc)[index];
+	if (!target) return text;
+	const { block, line } = target;
+	doc.lines.splice(line, 1);
+	if (block.txns.length === 1) {
+		const end = block.end - 1;
+		let content = block.heading + 1;
+		while (content < end && bodyOf(doc.lines[content]).trim() === '') content++;
+		// Prose survives heading removal; only blank lines go with the heading.
+		doc.lines.splice(block.heading, content - block.heading);
+	}
+	return doc.lines.join('');
+}
