@@ -6,8 +6,6 @@
 
 /* ---- events ---- */
 
-type VaultEvent = 'create' | 'modify' | 'delete' | 'rename';
-
 export class Events {
 	private handlers = new Map<string, Array<(...args: unknown[]) => unknown>>();
 

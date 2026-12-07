@@ -47,7 +47,7 @@ export default class CashbookPlugin extends Plugin implements CashbookHost {
 		this.registerView(VIEW_TYPE_CASHBOOK, (leaf: WorkspaceLeaf) => new CashbookView(leaf, this));
 		this.addRibbonIcon('wallet', t('记账本'), () => void this.activateView());
 		this.addCommand({
-			id: 'open-cashbook',
+			id: 'open',
 			name: t('打开记账本'),
 			callback: () => void this.activateView(),
 		});

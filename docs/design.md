@@ -110,7 +110,7 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 
 - `src/ui/view.ts`：`export const VIEW_TYPE_CASHBOOK = 'cashbook-view'`；`export class CashbookView extends ItemView`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`，公开方法 `refresh(): Promise<void>`（重绘当前 tab，供 refreshAll 调用）。
 - `src/ui/add-modal.ts`：`export class AddModal extends Modal`，构造 `(host: CashbookHost, prefill?: AddPrefill)`；`export function refreshAddModals(): void`（refreshAll 调用，刷新打开的弹窗）。
-- main.ts 命令 id：`open-cashbook`、`add-transaction`（完整 id 带 `cashbook:` 前缀）。
+- main.ts 命令 id：`open`、`add-transaction`（完整 id 带 `cashbook:` 前缀）。
 
 ## 验证标记（B/C 必须落这些 data-* 属性，CDP 验证脚本依赖它们）
 

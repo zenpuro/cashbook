@@ -25,10 +25,34 @@ export default [
 	},
 	{
 		// Node-side tooling: Obsidian runtime rules don't apply
-		files: ['scripts/**'],
+		files: ['scripts/**', 'esbuild.config.mjs'],
+		languageOptions: {
+			globals: {
+				process: 'readonly',
+				require: 'readonly',
+			},
+		},
 		rules: {
 			'obsidianmd/no-nodejs-modules': 'off',
 			'obsidianmd/rule-custom-message': 'off',
+		},
+	},
+	{
+		// minAppVersion 1.7.2 predates getLanguage (1.8.7); keep the legacy read
+		// of the global app language (App#loadLocalStorage is vault-scoped).
+		files: ['src/main.ts', 'src/ui/settings-tab.ts'],
+		rules: {
+			'obsidianmd/prefer-get-language': 'off',
+			'no-restricted-globals': 'off',
+		},
+	},
+	{
+		// Settings are dynamic per ledger/category and minAppVersion 1.7.2 predates
+		// the declarative settings API (1.13); display()/setWarning() stay.
+		files: ['src/ui/settings-tab.ts'],
+		rules: {
+			'obsidianmd/settings-tab/prefer-setting-definitions': 'off',
+			'@typescript-eslint/no-deprecated': 'off',
 		},
 	},
 	{
@@ -49,6 +73,10 @@ export default [
 		},
 		rules: {
 			'obsidianmd/no-nodejs-modules': 'off',
+			// jsdom's localStorage is the stub app-language source in tests.
+			'no-restricted-globals': 'off',
+			// Tests call the tab's display() render entry (deprecated since 1.13).
+			'@typescript-eslint/no-deprecated': 'off',
 		},
 	},
 ];
