@@ -4,9 +4,9 @@ Obsidian 零门槛记账插件：3 秒记一笔（计算器键盘），人可读
 
 ## 常用命令
 
-- `npm run lint` — ESLint（官方同款 `eslint-plugin-obsidianmd`），src 必须 **0 errors**
+- `npm run lint` — ESLint（官方同款 `eslint-plugin-obsidianmd`），**0 errors 0 warnings**（`--max-warnings 0`）
 - `npm run build` — `tsc --noEmit` + esbuild production 打包出 `main.js`
-- `npm test` — Vitest（jsdom + `tests/mocks/obsidian.ts` 运行时桩）
+- `npm test` — Vitest（jsdom + `tests/mocks/obsidian.ts` 运行时桩）+ `scripts/check-i18n.mjs`
 
 ## 目录
 
@@ -22,6 +22,7 @@ Obsidian 零门槛记账插件：3 秒记一笔（计算器键盘），人可读
 
 ## 约定
 
+- pre-commit hook 跑 lint+build+test；新 clone 执行一次 `git config core.hooksPath scripts/hooks` 启用
 - 版本号同步三处：`manifest.json` / `package.json` / `versions.json`
 - git tag 与 `manifest.json` 的 `version` 一致，不带 `v` 前缀
 - 金额一律整数分（`Cents` 品牌类型），禁止浮点元参与运算

@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
-    "test": "vitest run",
+    "test": "vitest run && node scripts/check-i18n.mjs",
     "test:watch": "vitest",
-    "lint": "eslint ."
+    "lint": "eslint . --max-warnings 0"
   },
   "keywords": ["obsidian", "obsidian-plugin", "cashbook", "bookkeeping"],
   "license": "MIT",
