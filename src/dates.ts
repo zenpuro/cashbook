@@ -47,3 +47,11 @@ export function weekdayName(day: string, locale: 'zh' | 'en'): string {
 	const w = new Date(y, m - 1, d).getDay();
 	return locale === 'zh' ? WEEKDAYS_ZH[w] : WEEKDAYS_EN[w];
 }
+
+const MONTHS_ZH = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Short display name for a month number 1..12. */
+export function monthName(month: number, locale: 'zh' | 'en'): string {
+	return locale === 'zh' ? MONTHS_ZH[month - 1] : MONTHS_EN[month - 1];
+}

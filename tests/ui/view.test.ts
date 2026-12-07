@@ -313,3 +313,88 @@ describe('CashbookView: shell wiring', () => {
 		expect(openAddModal).toHaveBeenCalledWith();
 	});
 });
+
+describe('CashbookView: month picker', () => {
+	const YEAR = Number(MONTH.slice(0, 4));
+
+	it('clicking the month label opens a popover with a year row and 12 months', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		const popover = q(view.containerEl, '[data-cb-month-popover]');
+		expect(q(popover, '.cb-picker-year-num').textContent).toBe(String(YEAR));
+		const cells = [...popover.querySelectorAll('[data-cb-picker-month]')];
+		expect(cells.map((c) => c.textContent)).toEqual([
+			'1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月',
+		]);
+		const active = cells.filter((c) => c.classList.contains('is-active'));
+		expect(active).toHaveLength(1);
+		expect(active[0].getAttribute('data-cb-picker-month')).toBe(String(Number(MONTH.slice(5, 7))));
+	});
+
+	it('year chevrons step the picker year without touching the displayed month', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		q(view.containerEl, '[data-cb-picker-prev-year]').click();
+		expect(q(view.containerEl, '.cb-picker-year-num').textContent).toBe(String(YEAR - 1));
+		expect(view.containerEl.querySelectorAll('[data-cb-picker-month].is-active')).toHaveLength(0);
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(MONTH);
+
+		q(view.containerEl, '[data-cb-picker-next-year]').click();
+		expect(q(view.containerEl, '.cb-picker-year-num').textContent).toBe(String(YEAR));
+		expect(view.containerEl.querySelectorAll('[data-cb-picker-month].is-active')).toHaveLength(1);
+	});
+
+	it('picking a month updates the label, reloads via store.getMonth and closes the popover', async () => {
+		const { host, store } = makeHost();
+		const target = YEAR + '-01';
+		await store.addTxn(LEDGER, txn({ day: target + '-15', amount: cents(-500), note: '' }));
+		const view = await makeView(host);
+		const getMonth = vi.spyOn(store, 'getMonth');
+
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		q(view.containerEl, '[data-cb-picker-month="1"]').click();
+		await flush();
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(target);
+		expect(getMonth).toHaveBeenCalledWith(LEDGER, target);
+		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('5.00');
+		expect(view.containerEl.querySelector('[data-cb-month-popover]')).toBeNull();
+	});
+
+	it('picking a month in another year loads that month', async () => {
+		const { host, store } = makeHost();
+		const target = YEAR - 1 + '-03';
+		await store.addTxn(LEDGER, txn({ day: target + '-15', amount: cents(-700), note: '' }));
+		const view = await makeView(host);
+
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		q(view.containerEl, '[data-cb-picker-prev-year]').click();
+		q(view.containerEl, '[data-cb-picker-month="3"]').click();
+		await flush();
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(target);
+		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('7.00');
+		expect(view.containerEl.querySelector('[data-cb-month-popover]')).toBeNull();
+	});
+
+	it('Escape closes the popover', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+		expect(view.containerEl.querySelector('[data-cb-month-popover]')).toBeNull();
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(MONTH);
+	});
+
+	it('an outside click closes the popover', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		expect(view.containerEl.querySelector('[data-cb-month-popover]')).toBeNull();
+	});
+});

@@ -1,7 +1,7 @@
 import { ItemView, Notice, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
 import type { CashbookHost } from '../contracts';
-import { monthOf, shiftMonth, todayStr } from '../dates';
-import { t } from '../i18n';
+import { monthName, monthOf, shiftMonth, todayStr } from '../dates';
+import { getLocale, t } from '../i18n';
 import type { Kind, LocatedTxn } from '../model';
 import { renderDetailPage } from './detail-page';
 import { renderStatsPage } from './stats-page';
@@ -97,7 +97,11 @@ export class CashbookView extends ItemView {
 			attr: { 'data-cb-month-prev': '', 'aria-label': prevMonth, type: 'button' },
 		});
 		setIcon(prev, 'chevron-left');
-		monthNav.createSpan({ cls: 'cb-month-label', text: this.month, attr: { 'data-cb-month': '' } });
+		const label = monthNav.createEl('button', {
+			cls: 'cb-month-label',
+			text: this.month,
+			attr: { 'data-cb-month': '', 'data-cb-month-pick': '', type: 'button' },
+		});
 		const next = monthNav.createEl('button', {
 			cls: 'cb-month-btn',
 			attr: { 'data-cb-month-next': '', 'aria-label': nextMonth, type: 'button' },
@@ -110,6 +114,77 @@ export class CashbookView extends ItemView {
 		next.addEventListener('click', () => {
 			this.month = shiftMonth(this.month, 1);
 			void this.refresh();
+		});
+		// Picker state is local to this draw(): this.month stays the single source of truth.
+		let pickerYear = Number(this.month.slice(0, 4));
+		let popover: HTMLElement | null = null;
+		const closePicker = (): void => {
+			popover?.remove();
+			popover = null;
+			document.removeEventListener('click', onPickerDocEvent);
+			document.removeEventListener('keydown', onPickerDocEvent);
+		};
+		// draw() empties the DOM on every refresh, so the listeners also self-remove
+		// once the popover is detached.
+		const onPickerDocEvent = (e: Event): void => {
+			if (!popover?.isConnected) {
+				closePicker();
+				return;
+			}
+			// composedPath: the target may already be detached by a picker re-render.
+			if (e.type === 'keydown' ? (e as KeyboardEvent).key === 'Escape' : !e.composedPath().includes(monthNav)) {
+				closePicker();
+			}
+		};
+		const renderPicker = (): void => {
+			if (!popover) return;
+			popover.empty();
+			const yearRow = popover.createDiv('cb-picker-year');
+			// aria-labels are the target years: data, not copy, so no new i18n keys.
+			const prevYear = yearRow.createEl('button', {
+				cls: 'cb-month-btn',
+				attr: { 'data-cb-picker-prev-year': '', 'aria-label': String(pickerYear - 1), type: 'button' },
+			});
+			setIcon(prevYear, 'chevron-left');
+			yearRow.createSpan({ cls: 'cb-picker-year-num', text: String(pickerYear) });
+			const nextYear = yearRow.createEl('button', {
+				cls: 'cb-month-btn',
+				attr: { 'data-cb-picker-next-year': '', 'aria-label': String(pickerYear + 1), type: 'button' },
+			});
+			setIcon(nextYear, 'chevron-right');
+			prevYear.addEventListener('click', () => {
+				pickerYear--;
+				renderPicker();
+			});
+			nextYear.addEventListener('click', () => {
+				pickerYear++;
+				renderPicker();
+			});
+			const grid = popover.createDiv('cb-picker-grid');
+			for (let m = 1; m <= 12; m++) {
+				const value = pickerYear + '-' + String(m).padStart(2, '0');
+				const cell = grid.createEl('button', {
+					cls: 'cb-picker-month' + (value === this.month ? ' is-active' : ''),
+					text: monthName(m, getLocale()),
+					attr: { 'data-cb-picker-month': String(m), type: 'button' },
+				});
+				cell.addEventListener('click', () => {
+					this.month = value;
+					closePicker();
+					void this.refresh();
+				});
+			}
+		};
+		label.addEventListener('click', () => {
+			if (popover) {
+				closePicker();
+				return;
+			}
+			pickerYear = Number(this.month.slice(0, 4));
+			popover = monthNav.createDiv({ cls: 'cb-month-popover', attr: { 'data-cb-month-popover': '' } });
+			renderPicker();
+			document.addEventListener('click', onPickerDocEvent);
+			document.addEventListener('keydown', onPickerDocEvent);
 		});
 		const gear = top.createEl('button', {
 			cls: 'cb-gear',

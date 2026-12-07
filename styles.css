@@ -35,6 +35,7 @@
 }
 
 .cb-month {
+	position: relative;
 	display: flex;
 	align-items: center;
 	min-height: 44px;
@@ -42,9 +43,66 @@
 
 .cb-month-label {
 	min-width: 7ch;
+	min-height: 44px;
 	text-align: center;
+	background: transparent;
+	border: none;
+	box-shadow: none;
 	color: var(--text-normal);
 	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.cb-month-popover {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	z-index: var(--layer-popover);
+	width: 216px;
+	padding: 8px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	box-shadow: var(--shadow-s);
+}
+
+.cb-picker-year {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 4px;
+}
+
+.cb-picker-year-num {
+	font-weight: var(--font-semibold);
+	color: var(--text-normal);
+	font-variant-numeric: tabular-nums;
+}
+
+.cb-picker-grid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 4px;
+}
+
+.cb-picker-month {
+	min-height: 44px;
+	border: none;
+	box-shadow: none;
+	border-radius: var(--radius-s);
+	background: transparent;
+	color: var(--text-normal);
+	cursor: pointer;
+}
+
+.cb-picker-month:hover {
+	background: var(--background-modifier-hover);
+}
+
+.cb-picker-month.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-weight: var(--font-semibold);
 }
 
 .cb-gear,

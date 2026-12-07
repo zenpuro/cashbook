@@ -76,7 +76,7 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 
 ## B 主 UI 契约
 
-- `CashbookView extends ItemView`，viewType `cashbook-view`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`。首页 = 统计页。底部 tab：统计 / 明细（微信记账本式）。顶栏：账本切换 dropdown、月份选择（input type=month）、设置齿轮（`app.setting.open(); app.setting.openTabById('cashbook')`）。右下浮动"记一笔"按钮 → `host.openAddModal()`。
+- `CashbookView extends ItemView`，viewType `cashbook-view`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`。首页 = 统计页。底部 tab：统计 / 明细（微信记账本式）。顶栏：账本切换 dropdown、月份选择（‹ 标签 ›，标签按钮弹出年+月选择浮层）、设置齿轮（`app.setting.open(); app.setting.openTabById('cashbook')`）。右下浮动"记一笔"按钮 → `host.openAddModal()`。
 - 统计页：收入/支出/结余汇总卡（收入用 incomeColor、支出用 expenseColor）；支出/收入构成切换；SVG 环形图（零依赖）+ 分类进度条（金额降序，含百分比）；点击分类 → 明细页并按该分类过滤。按月筛选默认当月。
 - 明细页：月份 + 类型（全部分类/某分类）筛选，默认当月全部；按日分组倒序（新日在上），日头显示日期+星期+当日出/入合计；行：分类图标、分类名、time|备注、带符号金额（收入 incomeColor / 支出 expenseColor）。点击行 → `host.openAddModal({...txn, loc})` 编辑。
 - 记一笔弹窗 `AddModal extends Modal`：支出/收入分段切换、日期 input[type=date] 默认今天、金额显示区（表达式小字+结果大字）、分类图标网格（当前 kind 的账本分类）、备注输入、计算器键盘。键盘 4 列：`7 8 9 ⌫` / `4 5 6 ÷` / `1 2 3 ×` / `. 0 − +` / `确定`（占满一行）。确定 = 求值并保存（金额必须 > 0，分类必选，默认选第一个）。保存调用 store.addTxn / updateTxn。编辑态预填并提供删除按钮（删除需确认，可用二次点击或 Modal）。
@@ -101,7 +101,7 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 - `stats.byCategory(txns, kind, categories)` 返回 `{key, name, total, count}[]`（name 为注册表规范名或原名，降序）。UI 用 key 反查 Category 取图标与本地化显示名。
 - codec 解析规则修订：同名字段**第一个**生效（备注里的假字段不再篡改）；代码围栏 ``` 内的行不解析；`- [ ]` 任务行不解析；金额 0 不解析；日标题允许不补零（`2026-12-4` 归一化）；amount 允许千分位逗号（`1,000`）。
 - codec 写入修订：删空日时若日标题带用户附加文字（`## 2026-12-04 生日`）保留标题；交易行的缩进子行保留；EOF 追加新日时插在最后一个本日块之后、或首个非日标题之前（避免落进 trailing `## 备注` 之后）。
-- 月份控件改为 ‹ 标签 › 按钮（`data-cb-month-prev` / `data-cb-month-next` / 标签 `data-cb-month`），iOS Safari 不支持 input[type=month]。
+- 月份控件改为 ‹ 标签 › 按钮（`data-cb-month-prev` / `data-cb-month-next` / 标签 `data-cb-month`），iOS Safari 不支持 input[type=month]。标签本身是按钮（`data-cb-month-pick`），点击在 `.cb-month` 内弹出 popover：年行（‹ 年 ›）+ 3×4 月份网格；选月即跳转并关闭，Escape / 外部点击也关闭。月份名与年 aria-label 是数据（dates.ts `monthName`），不走 i18n 词典。
 - `refreshAll()` 同时刷新打开的记一笔弹窗：add-modal.ts 导出 `refreshAddModals()`，main.ts 调用。
 - 设置边界：自定义分类名拒绝含 `[` 或 `]`；main.ts loadSettings 逐字段防御性解析（ledgers 非空字符串数组、categories 对象、颜色字符串、locale 枚举），坏字段回退默认。
 - 删除账本用 `app.fileManager.trashFile`（尊重用户 trash 偏好）。
@@ -115,7 +115,7 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 ## 验证标记（B/C 必须落这些 data-* 属性，CDP 验证脚本依赖它们）
 
 - 视图容器 `data-cb-view`；底部 tab `data-cb-tab="stats"|"detail"`
-- 顶栏：账本 `data-cb-ledger`（select）、月份 ‹ `data-cb-month-prev` / 标签 `data-cb-month` / › `data-cb-month-next`、设置齿轮 `data-cb-settings`
+- 顶栏：账本 `data-cb-ledger`（select）、月份 ‹ `data-cb-month-prev` / 标签 `data-cb-month`（兼弹层按钮 `data-cb-month-pick`）/ › `data-cb-month-next`、设置齿轮 `data-cb-settings`；月份弹层 `data-cb-month-popover`，年箭头 `data-cb-picker-prev-year` / `data-cb-picker-next-year`，月格 `data-cb-picker-month="1"…"12"`
 - 浮动记一笔按钮 `data-cb-add`
 - 记一笔弹窗根 `data-cb-modal="add"`；kind 切换 `data-cb-kind="expense"|"income"`；日期 `data-cb-date`；金额显示 `data-cb-amount`；表达式 `data-cb-expr`；备注 `data-cb-note`；分类格 `data-cb-category="<显示名>"`；键盘键 `data-cb-key="0"…"9"|"."|"back"|"add"|"sub"|"mul"|"div"|"confirm"`；编辑态删除 `data-cb-delete`
 - 统计页：汇总 `data-cb-total="income"|"expense"|"balance"`；构成切换 `data-cb-compose="expense"|"income"`；分类条 `data-cb-bar="<分类名>"`
