@@ -3,7 +3,7 @@ import { formatAmount, formatSigned } from '../data/amount';
 import { groupByDay, summarize } from '../data/stats';
 import { todayStr, weekdayName } from '../dates';
 import { getLocale, t } from '../i18n';
-import { categoryKey, kindOf, resolveCategory, type Category, type LocatedTxn } from '../model';
+import { categoryKey, kindOf, resolveCategory, type Category, type Kind, type LocatedTxn } from '../model';
 
 /** Canonical display of a raw category name; unregistered names keep their name with a tag icon. */
 export function categoryDisplay(name: string, categories: Category[]): { icon: string; label: string } {
@@ -39,17 +39,27 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 		attr: { 'data-cb-filter': '', 'aria-label': t('分类筛选') },
 	});
 	filterEl.createEl('option', { value: '', text: t('全部分类') });
-	// One option per key so aliases (id / zh / en) of one category collapse.
-	const options = new Map<string, string>();
-	for (const c of categories) {
-		if (!options.has(c.id)) options.set(c.id, categoryDisplay(c.id, categories).label);
-	}
-	for (const x of txns) {
-		const key = categoryKey(x.category, categories);
-		if (!options.has(key)) options.set(key, categoryDisplay(key, categories).label);
-	}
-	for (const [key, label] of options) {
-		filterEl.createEl('option', { value: key, text: label });
+	// One option per key so aliases (id / zh / en) of one category collapse;
+	// first occurrence wins even when an id exists in both kinds (transfer, other).
+	const groups = new Map<Kind, Map<string, string>>();
+	const seen = new Set<string>();
+	const addOption = (kind: Kind, key: string): void => {
+		if (seen.has(key)) return;
+		seen.add(key);
+		let group = groups.get(kind);
+		if (!group) {
+			group = new Map<string, string>();
+			groups.set(kind, group);
+		}
+		group.set(key, categoryDisplay(key, categories).label);
+	};
+	for (const c of categories) addOption(c.kind, c.id);
+	for (const x of txns) addOption(kindOf(x.amount), categoryKey(x.category, categories));
+	for (const kind of ['expense', 'income'] as const) {
+		const group = groups.get(kind);
+		if (!group || group.size === 0) continue;
+		const groupEl = filterEl.createEl('optgroup', { attr: { label: kind === 'expense' ? t('支出') : t('收入') } });
+		for (const [key, label] of group) groupEl.createEl('option', { value: key, text: label });
 	}
 	filterEl.value = filter;
 	filterEl.addEventListener('change', () => opts.onFilter(filterEl.value));

@@ -207,6 +207,36 @@ describe('CashbookView: detail tab', () => {
 		await flush();
 		expect(view.containerEl.querySelectorAll('[data-cb-txn]')).toHaveLength(4);
 	});
+
+	it('groups filter options under expense / income optgroups', async () => {
+		const { host, store } = makeHost();
+		await seed(store);
+		await store.addTxn(LEDGER, txn({ time: '', category: '咖啡', amount: cents(-990), note: '' }));
+		await store.addTxn(LEDGER, txn({ time: '', category: '外快', amount: cents(1200), note: '' }));
+		const view = await makeView(host);
+
+		q(view.containerEl, '[data-cb-tab="detail"]').click();
+		await flush();
+		const filter = q(view.containerEl, '[data-cb-filter]') as HTMLSelectElement;
+		const groups = [...filter.querySelectorAll('optgroup')];
+		expect(groups.map((g) => g.label)).toEqual(['支出', '收入']);
+
+		const groupOf = (value: string): string => {
+			const opt = [...filter.options].find((o) => o.value === value);
+			if (!opt) throw new Error('Missing option: ' + value);
+			return (opt.parentElement as HTMLOptGroupElement).label;
+		};
+		expect(groupOf('food')).toBe('支出');
+		expect(groupOf('salary')).toBe('收入');
+		expect(groupOf('咖啡')).toBe('支出');
+		expect(groupOf('外快')).toBe('收入');
+
+		expect(filter.options[0].value).toBe('');
+		expect(filter.options[0].parentElement).toBe(filter);
+		// ids present in both kinds (transfer / other) still collapse to one option.
+		expect([...filter.options].filter((o) => o.value === 'transfer')).toHaveLength(1);
+		expect([...filter.options].filter((o) => o.value === 'other')).toHaveLength(1);
+	});
 });
 
 describe('CashbookView: shell wiring', () => {

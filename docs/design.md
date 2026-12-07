@@ -78,7 +78,7 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 
 - `CashbookView extends ItemView`，viewType `cashbook-view`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`。首页 = 统计页。底部 tab：统计 / 明细（微信记账本式）。顶栏：账本切换 dropdown、月份选择（‹ 标签 ›，标签按钮弹出年+月选择浮层）、设置齿轮（`app.setting.open(); app.setting.openTabById('cashbook')`）。右下浮动"记一笔"按钮 → `host.openAddModal()`。
 - 统计页：收入/支出/结余汇总卡（收入用 incomeColor、支出用 expenseColor）；支出/收入构成切换；SVG 环形图（零依赖）+ 分类进度条（金额降序，含百分比）；点击分类 → 明细页并按该分类过滤。按月筛选默认当月。
-- 明细页：月份 + 类型（全部分类/某分类）筛选，默认当月全部；按日分组倒序（新日在上），日头显示日期+星期+当日出/入合计；行：分类图标、分类名、time|备注、带符号金额（收入 incomeColor / 支出 expenseColor）。点击行 → `host.openAddModal({...txn, loc})` 编辑。
+- 明细页：月份 + 类型（全部分类/某分类）筛选，默认当月全部；分类选项按支出/收入 optgroup 分组（未注册分类按金额符号归组，同 key 只保留首次出现的一项）；按日分组倒序（新日在上），日头显示日期+星期+当日出/入合计；行：分类图标、分类名、time|备注、带符号金额（收入 incomeColor / 支出 expenseColor）。点击行 → `host.openAddModal({...txn, loc})` 编辑。
 - 记一笔弹窗 `AddModal extends Modal`：支出/收入分段切换、日期 input[type=date] 默认今天、金额显示区（表达式小字+结果大字）、分类图标网格（当前 kind 的账本分类）、备注输入、计算器键盘。键盘 4 列：`7 8 9 ⌫` / `4 5 6 ÷` / `1 2 3 ×` / `. 0 − +` / `确定`（占满一行）。确定 = 求值并保存（金额必须 > 0，分类必选，默认选第一个）。保存调用 store.addTxn / updateTxn。编辑态预填并提供删除按钮（删除需确认，可用二次点击或 Modal）。
 - `src/ui/calculator.ts`：`evaluateExpression(expr: string): Cents | null`。支持 + − × ÷（兼容 * /）、小数、先乘除后加减；非法/未完成/除零 → null；结果四舍五入到分。
 - 颜色：容器 style 设 `--cb-expense` / `--cb-income`（来自 settings），styles.css 全部用 Obsidian CSS 变量适配明暗主题。移动端（.is-mobile / 窄容器）单列、触控目标 ≥ 44px。
