@@ -648,7 +648,7 @@
 	grid-template-columns: repeat(4, 1fr);
 	gap: 1px;
 	background: var(--background-modifier-border);
-	border-top: 1px solid var(--background-modifier-border);
+	border: 1px solid var(--background-modifier-border);
 }
 
 .cb-key {
