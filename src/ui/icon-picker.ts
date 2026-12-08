@@ -1,19 +1,19 @@
-import { Modal, setIcon, type App } from 'obsidian';
+import { setIcon, type App } from 'obsidian';
 import { t } from '../i18n';
 import { ICONS } from '../icons';
+import { SheetModal } from './sheet';
 
-export class IconPickerModal extends Modal {
+export class IconPickerModal extends SheetModal {
 	constructor(
 		app: App,
 		private onPick: (icon: string) => void,
 		private current = '',
 	) {
-		super(app);
+		super(app, t('选择图标'));
 	}
 
-	onOpen(): void {
-		this.contentEl.createDiv({ cls: 'modal-title', text: t('选择图标') });
-		const grid = this.contentEl.createDiv('cb-icon-grid');
+	protected renderSheet(el: HTMLElement): void {
+		const grid = el.createDiv('cb-icon-grid');
 		for (const icon of ICONS) {
 			const cell = grid.createEl('button', { cls: 'clickable-icon cb-icon-cell' });
 			cell.setAttribute('data-cb-icon', icon);
@@ -24,9 +24,5 @@ export class IconPickerModal extends Modal {
 				this.onPick(icon);
 			});
 		}
-	}
-
-	onClose(): void {
-		this.contentEl.empty();
 	}
 }
