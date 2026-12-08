@@ -55,6 +55,8 @@ export const EN: Record<string, string> = {
 	今天: 'Today',
 	昨天: 'Yesterday',
 	全部分类: 'All categories',
+	全部类型: 'All types',
+	请选择类型: 'Select a type',
 	分类筛选: 'Category filter',
 	总收入: 'Total income',
 	总支出: 'Total expense',

@@ -98,8 +98,7 @@ describe('CashbookView: stats home', () => {
 		q(view.containerEl, '[data-cb-bar="餐饮"]').click();
 		await flush();
 		expect(q(view.containerEl, '[data-cb-tab="detail"]').classList.contains('is-active')).toBe(true);
-		const filter = q(view.containerEl, '[data-cb-filter]') as HTMLSelectElement;
-		expect(filter.selectedOptions[0].textContent).toBe('餐饮');
+		expect(q(view.containerEl, '[data-cb-filter]').textContent).toContain('餐饮');
 		const rows = view.containerEl.querySelectorAll('[data-cb-txn]');
 		expect(rows).toHaveLength(1);
 		expect(rows[0].textContent).toContain('-14.86');
@@ -121,8 +120,10 @@ describe('CashbookView: stats home', () => {
 
 		q(view.containerEl, '[data-cb-bar="餐饮"]').click();
 		await flush();
-		const filter = q(view.containerEl, '[data-cb-filter]') as HTMLSelectElement;
-		expect([...filter.options].filter((o) => o.textContent === '餐饮')).toHaveLength(1);
+		q(view.containerEl, '[data-cb-filter]').click();
+		const sheet = lastSheet();
+		expect([...sheet.contentEl.querySelectorAll('[data-cb-filter-option]')].filter((c) => c.textContent === '餐饮')).toHaveLength(1);
+		q(sheet.contentEl, '[data-cb-sheet-close]').click();
 		expect(view.containerEl.querySelectorAll('[data-cb-txn]')).toHaveLength(3);
 	});
 
@@ -206,24 +207,24 @@ describe('CashbookView: detail tab', () => {
 
 		q(view.containerEl, '[data-cb-tab="detail"]').click();
 		await flush();
-		const filter = q(view.containerEl, '[data-cb-filter]') as HTMLSelectElement;
-		expect([...filter.options].map((o) => o.value)).toContain('咖啡');
-
-		filter.value = '咖啡';
-		filter.dispatchEvent(new Event('change'));
+		q(view.containerEl, '[data-cb-filter]').click();
+		q(lastSheet().contentEl, '[data-cb-filter-option="咖啡"]').click();
 		await flush();
+		expect(lastSheet().contentEl.childNodes).toHaveLength(0);
+		expect(q(view.containerEl, '[data-cb-filter]').textContent).toContain('咖啡');
 		const rows = view.containerEl.querySelectorAll('[data-cb-txn]');
 		expect(rows).toHaveLength(1);
 		expect(q(rows[0], '.cb-txn-icon').getAttribute('data-icon')).toBe('tag');
 		expect(rows[0].textContent).toContain('咖啡');
 
-		filter.value = '';
-		filter.dispatchEvent(new Event('change'));
+		q(view.containerEl, '[data-cb-filter]').click();
+		q(lastSheet().contentEl, '[data-cb-filter-option=""]').click();
 		await flush();
+		expect(q(view.containerEl, '[data-cb-filter]').textContent).toContain('全部分类');
 		expect(view.containerEl.querySelectorAll('[data-cb-txn]')).toHaveLength(4);
 	});
 
-	it('groups filter options under expense / income optgroups', async () => {
+	it('groups filter chips under expense / income labels', async () => {
 		const { host, store } = makeHost();
 		await seed(store);
 		await store.addTxn(LEDGER, txn({ time: '', category: '咖啡', amount: cents(-990), note: '' }));
@@ -232,25 +233,28 @@ describe('CashbookView: detail tab', () => {
 
 		q(view.containerEl, '[data-cb-tab="detail"]').click();
 		await flush();
-		const filter = q(view.containerEl, '[data-cb-filter]') as HTMLSelectElement;
-		const groups = [...filter.querySelectorAll('optgroup')];
-		expect(groups.map((g) => g.label)).toEqual(['支出', '收入']);
+		q(view.containerEl, '[data-cb-filter]').click();
+		const sheet = lastSheet();
+		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('请选择类型');
+		expect([...sheet.contentEl.querySelectorAll('.cb-filter-group')].map((g) => g.textContent)).toEqual(['支出', '收入']);
 
-		const groupOf = (value: string): string => {
-			const opt = [...filter.options].find((o) => o.value === value);
-			if (!opt) throw new Error('Missing option: ' + value);
-			return (opt.parentElement as HTMLOptGroupElement).label;
+		const groupOf = (key: string): string => {
+			const chip = q(sheet.contentEl, '[data-cb-filter-option="' + key + '"]');
+			const grid = chip.parentElement as HTMLElement;
+			return (grid.previousElementSibling as HTMLElement).textContent ?? '';
 		};
 		expect(groupOf('food')).toBe('支出');
 		expect(groupOf('salary')).toBe('收入');
 		expect(groupOf('咖啡')).toBe('支出');
 		expect(groupOf('外快')).toBe('收入');
 
-		expect(filter.options[0].value).toBe('');
-		expect(filter.options[0].parentElement).toBe(filter);
-		// ids present in both kinds (transfer / other) still collapse to one option.
-		expect([...filter.options].filter((o) => o.value === 'transfer')).toHaveLength(1);
-		expect([...filter.options].filter((o) => o.value === 'other')).toHaveLength(1);
+		const all = q(sheet.contentEl, '[data-cb-filter-option=""]');
+		expect(all.textContent).toBe('全部类型');
+		expect(all.classList.contains('is-active')).toBe(true);
+		expect(all.parentElement?.previousElementSibling).toBeNull();
+		// ids present in both kinds (transfer / other) still collapse to one chip.
+		expect(sheet.contentEl.querySelectorAll('[data-cb-filter-option="transfer"]')).toHaveLength(1);
+		expect(sheet.contentEl.querySelectorAll('[data-cb-filter-option="other"]')).toHaveLength(1);
 	});
 });
 

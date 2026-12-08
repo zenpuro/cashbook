@@ -1,9 +1,10 @@
-import { setIcon } from 'obsidian';
+import { setIcon, type App } from 'obsidian';
 import { formatAmount, formatSigned } from '../data/amount';
 import { groupByDay, summarize } from '../data/stats';
 import { todayStr, weekdayName } from '../dates';
 import { getLocale, t } from '../i18n';
 import { categoryKey, kindOf, resolveCategory, type Category, type Kind, type LocatedTxn } from '../model';
+import { SheetModal } from './sheet';
 
 /** Canonical display of a raw category name; unregistered names keep their name with a tag icon. */
 export function categoryDisplay(name: string, categories: Category[]): { icon: string; label: string } {
@@ -13,6 +14,7 @@ export function categoryDisplay(name: string, categories: Category[]): { icon: s
 }
 
 export interface DetailPageOpts {
+	app: App;
 	txns: LocatedTxn[];
 	categories: Category[];
 	/** Category key: registry id, or raw name when unregistered; '' shows all. */
@@ -30,20 +32,12 @@ function dayLabel(day: string): string {
 	return date + ' ' + marker;
 }
 
-export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): void {
-	const { txns, categories, filter } = opts;
-	const visible = filter ? txns.filter((x) => categoryKey(x.category, categories) === filter) : txns;
-
-	const filterEl = container.createEl('select', {
-		cls: 'cb-filter',
-		attr: { 'data-cb-filter': '', 'aria-label': t('分类筛选') },
-	});
-	filterEl.createEl('option', { value: '', text: t('全部分类') });
-	// One option per key so aliases (id / zh / en) of one category collapse;
-	// first occurrence wins even when an id exists in both kinds (transfer, other).
+/** One option per key so aliases (id / zh / en) of one category collapse;
+ * first occurrence wins even when an id exists in both kinds (transfer, other). */
+function filterGroups(categories: Category[], txns: LocatedTxn[]): Map<Kind, Map<string, string>> {
 	const groups = new Map<Kind, Map<string, string>>();
 	const seen = new Set<string>();
-	const addOption = (kind: Kind, key: string): void => {
+	const add = (kind: Kind, key: string): void => {
 		if (seen.has(key)) return;
 		seen.add(key);
 		let group = groups.get(kind);
@@ -53,16 +47,63 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 		}
 		group.set(key, categoryDisplay(key, categories).label);
 	};
-	for (const c of categories) addOption(c.kind, c.id);
-	for (const x of txns) addOption(kindOf(x.amount), categoryKey(x.category, categories));
-	for (const kind of ['expense', 'income'] as const) {
-		const group = groups.get(kind);
-		if (!group || group.size === 0) continue;
-		const groupEl = filterEl.createEl('optgroup', { attr: { label: kind === 'expense' ? t('支出') : t('收入') } });
-		for (const [key, label] of group) groupEl.createEl('option', { value: key, text: label });
+	for (const c of categories) add(c.kind, c.id);
+	for (const x of txns) add(kindOf(x.amount), categoryKey(x.category, categories));
+	return groups;
+}
+
+class CategoryFilterSheet extends SheetModal {
+	constructor(
+		app: App,
+		private categories: Category[],
+		private txns: LocatedTxn[],
+		private current: string,
+		private onFilter: (key: string) => void,
+	) {
+		super(app, t('请选择类型'));
 	}
-	filterEl.value = filter;
-	filterEl.addEventListener('change', () => opts.onFilter(filterEl.value));
+
+	protected renderSheet(el: HTMLElement): void {
+		const wrap = el.createDiv('cb-filter-sheet');
+		const chip = (parent: HTMLElement, key: string, label: string): void => {
+			const btn = parent.createEl('button', {
+				cls: 'cb-filter-chip' + (key === this.current ? ' is-active' : ''),
+				text: label,
+				attr: { 'data-cb-filter-option': key, type: 'button' },
+			});
+			btn.addEventListener('click', () => {
+				this.onFilter(key);
+				this.close();
+			});
+		};
+		chip(wrap.createDiv('cb-filter-grid'), '', t('全部类型'));
+		const groups = filterGroups(this.categories, this.txns);
+		for (const kind of ['expense', 'income'] as const) {
+			const group = groups.get(kind);
+			if (!group || group.size === 0) continue;
+			wrap.createDiv({ cls: 'cb-filter-group', text: kind === 'expense' ? t('支出') : t('收入') });
+			const grid = wrap.createDiv('cb-filter-grid');
+			for (const [key, label] of group) chip(grid, key, label);
+		}
+	}
+}
+
+export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): void {
+	const { txns, categories, filter } = opts;
+	const visible = filter ? txns.filter((x) => categoryKey(x.category, categories) === filter) : txns;
+
+	const filterBtn = container.createEl('button', {
+		cls: 'cb-filter',
+		attr: { 'data-cb-filter': '', 'aria-label': t('分类筛选'), type: 'button' },
+	});
+	filterBtn.createSpan({
+		cls: 'cb-filter-text',
+		text: filter ? categoryDisplay(filter, categories).label : t('全部分类'),
+	});
+	setIcon(filterBtn.createSpan('cb-filter-chev'), 'chevron-down');
+	filterBtn.addEventListener('click', () => {
+		new CategoryFilterSheet(opts.app, categories, txns, filter, (key) => opts.onFilter(key)).open();
+	});
 
 	const sums = summarize(visible);
 	const summary = container.createDiv('cb-detail-summary');

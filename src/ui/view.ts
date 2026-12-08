@@ -134,6 +134,7 @@ export class CashbookView extends ItemView {
 			});
 		} else {
 			renderDetailPage(page, {
+				app: this.host.app,
 				txns,
 				categories,
 				filter: this.category,
