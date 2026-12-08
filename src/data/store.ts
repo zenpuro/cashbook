@@ -125,6 +125,24 @@ export class CashbookStore implements DataStore {
 		return id;
 	}
 
+	/** Same validation as createLedger; same name is a noop. Missing old folder just creates the new one. */
+	async renameLedger(old: string, next: string): Promise<string> {
+		const id = next.trim();
+		if (!id || id === '.' || id === '..' || /[\\/]/.test(id)) {
+			throw new Error('Invalid ledger name: ' + next);
+		}
+		if (id === old) return id;
+		if (this.getSettings().ledgers.includes(id) || this.app.vault.getAbstractFileByPath(this.ledgerDir(id))) {
+			throw new Error('Ledger already exists: ' + id);
+		}
+		const dir = this.ledgerDir(old);
+		const folder = this.app.vault.getAbstractFileByPath(dir);
+		if (folder) await this.app.vault.rename(folder, this.ledgerDir(id));
+		else await this.ensureFolder(this.ledgerDir(id));
+		this.clearCacheUnder(dir);
+		return id;
+	}
+
 	async deleteLedger(ledger: string): Promise<void> {
 		const dir = this.ledgerDir(ledger);
 		const folder = this.app.vault.getAbstractFileByPath(dir);

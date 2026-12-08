@@ -59,6 +59,7 @@ serializeTxnLine(txn: Txn): string
 ```ts
 ensureLedger(ledger: string): Promise<void>          // 幂等建目录
 createLedger(name: string): Promise<string>          // 重名抛错；返回 id
+renameLedger(old: string, next: string): Promise<string> // 校验同 createLedger；同名 noop；目标已存在（settings.ledgers 或 vault 目录）抛错；旧目录存在 → vault.rename，不存在 → ensureFolder(new)；清旧目录缓存
 deleteLedger(ledger: string): Promise<void>          // vault.trash(system=false)
 migrateRoot(newDir: string): Promise<void>           // 目标已存在同名文件夹 → 抛错；旧目录不存在 → 无操作
 attach(): void                                        // 注册 vault create/modify/delete/rename 监听
@@ -72,7 +73,7 @@ byCategory(txns: LocatedTxn[], kind: Kind): { name: string; total: Cents; count:
 groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents; expense: Cents }[]
 ```
 
-测试要求（vitest + tests/mocks/obsidian.ts 的 MockVault）：解析/写入往返、人手编辑（改金额、加行、无 time 行、未注册分类、散文保留）、跨日移动、删空日、缓存失效、订阅通知、迁移成功/目标冲突报错、createLedger 重名。
+测试要求（vitest + tests/mocks/obsidian.ts 的 MockVault）：解析/写入往返、人手编辑（改金额、加行、无 time 行、未注册分类、散文保留）、跨日移动、删空日、缓存失效、订阅通知、迁移成功/目标冲突报错、createLedger 重名、renameLedger 移动/同名 noop/非法名与重名拒绝/旧目录缺失。
 
 ## B 主 UI 契约
 
@@ -112,11 +113,12 @@ CSS：`.is-mobile .cb-sheet-container { align-items: flex-end; padding: 0 }`，`
 
 - `CashbookSettingTab extends PluginSettingTab`，构造 `(app: App, host: CashbookHost)`。分区：
   1. 通用：语言（auto/zh/en，改后 setLocale + host.refreshAll）、数据根目录（文本框+应用按钮；调 store.migrateRoot，成功后改 settings.rootDir 并 saveSettings；失败 Notice 报错且不改设置）。
-  2. 账本：列表（切换活跃账本、删除需确认且至少保留一个）、新增账本（名称校验：非空、不含路径分隔符、不重名）。新账本 categories 用 presetCategories() 初始化（纯隔离）。
+  2. 账本：列表（切换活跃账本、每行含默认账本都有「改名」按钮、删除需确认且至少保留一个）、新增账本（名称校验：非空、不含路径分隔符、不重名）。新账本 categories 用 presetCategories() 初始化（纯隔离）。改名走通用 `RenameModal(app, title, initial, onSubmit)`（extends SheetModal，onSubmit 返回 boolean | Promise<boolean>，拒绝时保持打开）：调 store.renameLedger，成功后同步 settings.ledgers 条目、categories key 迁移、activeLedger 若指向旧名则更新，persist。分类改名复用同一 RenameModal。
   3. 颜色：支出/收入两个 addColorPicker，默认 #F2994A / #3EAF6E，改后 saveSettings + refreshAll。
   4. 分类管理（当前活跃账本）：支出/收入切换；列表显示 icon+名称，自定义分类可改名/换图标/删除（预设不可删可换图标）；新增自定义分类（名称+图标，id 用 `custom-<时间戳>`）；图标选择器弹窗 `IconPickerModal`，从 src/icons.ts 的 curated lucide 表（≥48 个，覆盖消费/收入场景）网格挑选。
 - `src/i18n-en.ts`：扫描 src/ 全部 `t('…')` 调用点，补全 EN 词典。测试：遍历源码提取 key，断言无遗漏（读文件用 node:fs，tests 里允许）。
 - 分类显示名：zh 用 name，en 用 nameEn || name（写一个本地 helper，不改共享文件）。
+- 移动端设置单行：`.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading)` 强制 flex-direction row / align-items center，info flex:1 min-width:0，control flex:none；文本输入宽 140px，color input 44x28，行按钮紧凑（12px 字号、窄 padding）。
 
 ## 修复轮契约（审计后，D/E 必须遵守）
 
@@ -144,7 +146,7 @@ CSS：`.is-mobile .cb-sheet-container { align-items: flex-end; padding: 0 }`，`
 - 记一笔弹窗根 `data-cb-modal="add"`；kind 切换 `data-cb-kind="expense"|"income"`；日期按钮 `data-cb-date`；金额显示 `data-cb-amount`；表达式 `data-cb-expr`；备注触发 `data-cb-note-open`，备注输入在 NoteSheet 内 `data-cb-note`（确定 `data-cb-note-confirm`）；日历日格 `data-cb-day-cell="YYYY-MM-DD"`，月导航 `data-cb-cal-prev` / `data-cb-cal-next`；分类格 `data-cb-category="<显示名>"`；键盘键 `data-cb-key="0"…"9"|"."|"back"|"add"|"sub"|"mul"|"div"|"confirm"`；编辑态删除 `data-cb-delete`
 - 统计页：汇总 `data-cb-total="income"|"expense"|"balance"`；构成切换 `data-cb-compose="expense"|"income"`；分类条 `data-cb-bar="<分类名>"`
 - 明细页：行 `data-cb-txn`；日分组 `data-cb-day="YYYY-MM-DD"`；分类筛选 chip 按钮 `data-cb-filter`，弹层内 chip `data-cb-filter-option="<key>"`（'' = 全部类型）
-- 设置页分区 `data-cb-section="general"|"ledgers"|"colors"|"categories"`；根目录输入 `data-cb-root`；应用按钮 `data-cb-root-apply`；新增账本 `data-cb-ledger-add`；颜色 `data-cb-color="expense"|"income"`
+- 设置页分区 `data-cb-section="general"|"ledgers"|"colors"|"categories"`；根目录输入 `data-cb-root`；应用按钮 `data-cb-root-apply`；新增账本 `data-cb-ledger-add`；账本行 `data-cb-ledger-row="<账本名>"`，改名 `data-cb-ledger-rename`；颜色 `data-cb-color="expense"|"income"`
 
 ## 验收（每个工作流自己的 bar）
 

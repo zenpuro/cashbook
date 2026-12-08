@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale, setLocale } from '../../src/i18n';
 import { presetCategories } from '../../src/presets';
-import { button, fireChange, fireText, flush, makeTab, notices, q } from './helpers';
+import { button, fireChange, fireText, flush, lastModal, makeTab, notices, q } from './helpers';
 
 afterEach(() => {
 	setLocale('zh');
@@ -137,6 +137,98 @@ describe('ledger management', () => {
 		await flush();
 		expect(settings.ledgers).toEqual(['默认账本']);
 		expect(notices()).toContain('至少保留一个账本');
+	});
+});
+
+describe('ledger rename', () => {
+	it('renames the default ledger, moving its folder and migrating settings', async () => {
+		const { vault, settings, host, container } = makeTab();
+		await vault.create('Cashbook/默认账本/2026-12.md', 'x');
+		button(q(container, '[data-cb-ledger-row="默认账本"]'), '改名').click();
+		const modal = lastModal();
+		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '家用');
+		button(modal.contentEl, '保存').click();
+		await flush();
+		expect(settings.ledgers).toEqual(['家用']);
+		expect(settings.activeLedger).toBe('家用');
+		expect(settings.categories['家用']).toEqual(presetCategories());
+		expect(settings.categories['默认账本']).toBeUndefined();
+		expect(vault.files.has('Cashbook/家用/2026-12.md')).toBe(true);
+		expect(vault.files.has('Cashbook/默认账本/2026-12.md')).toBe(false);
+		expect(host.saveSettings).toHaveBeenCalled();
+		expect(modal.contentEl.childElementCount).toBe(0);
+	});
+
+	it('keeps the active ledger when a non-active one is renamed', async () => {
+		const { settings, container } = makeTab({
+			ledgers: ['默认账本', '旅行'],
+			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
+		});
+		button(q(container, '[data-cb-ledger-row="旅行"]'), '改名').click();
+		const modal = lastModal();
+		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '出差');
+		button(modal.contentEl, '保存').click();
+		await flush();
+		expect(settings.ledgers).toEqual(['默认账本', '出差']);
+		expect(settings.activeLedger).toBe('默认账本');
+		expect(settings.categories['出差']).toEqual(presetCategories());
+		expect(settings.categories['旅行']).toBeUndefined();
+	});
+
+	it.each([
+		['', '账本名称不能为空'],
+		['a/b', '账本名称不能包含路径分隔符'],
+		['a\\b', '账本名称不能包含路径分隔符'],
+	])('rejects invalid ledger name %j and keeps the modal open', async (name, notice) => {
+		const { settings, container } = makeTab({ ledgers: ['默认账本', '旅行'] });
+		button(q(container, '[data-cb-ledger-row="旅行"]'), '改名').click();
+		const modal = lastModal();
+		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), name);
+		button(modal.contentEl, '保存').click();
+		await flush();
+		expect(settings.ledgers).toEqual(['默认账本', '旅行']);
+		expect(notices()).toContain(notice);
+		expect(modal.contentEl.childElementCount).toBeGreaterThan(0);
+	});
+
+	it('rejects a name already registered and keeps the modal open', async () => {
+		const { settings, container } = makeTab({
+			ledgers: ['默认账本', '旅行'],
+			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
+		});
+		button(q(container, '[data-cb-ledger-row="旅行"]'), '改名').click();
+		const modal = lastModal();
+		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '默认账本');
+		button(modal.contentEl, '保存').click();
+		await flush();
+		expect(settings.ledgers).toEqual(['默认账本', '旅行']);
+		expect(notices()).toContain('账本名称已存在');
+		expect(modal.contentEl.childElementCount).toBeGreaterThan(0);
+	});
+
+	it('warns and keeps the modal open when the target folder exists in the vault', async () => {
+		const { vault, settings, container } = makeTab();
+		await vault.create('Cashbook/旧账/note.md', 'x');
+		button(q(container, '[data-cb-ledger-row="默认账本"]'), '改名').click();
+		const modal = lastModal();
+		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '旧账');
+		button(modal.contentEl, '保存').click();
+		await flush();
+		expect(settings.ledgers).toEqual(['默认账本']);
+		expect(notices().some((m) => m.includes('重命名账本失败'))).toBe(true);
+		expect(vault.files.has('Cashbook/旧账/note.md')).toBe(true);
+		expect(modal.contentEl.childElementCount).toBeGreaterThan(0);
+	});
+
+	it('saving the same name closes without persisting', async () => {
+		const { settings, host, container } = makeTab();
+		button(q(container, '[data-cb-ledger-row="默认账本"]'), '改名').click();
+		const modal = lastModal();
+		button(modal.contentEl, '保存').click();
+		await flush();
+		expect(settings.ledgers).toEqual(['默认账本']);
+		expect(host.saveSettings).not.toHaveBeenCalled();
+		expect(modal.contentEl.childElementCount).toBe(0);
 	});
 });
 

@@ -38,6 +38,8 @@ export const EN: Record<string, string> = {
 	改名: 'Rename',
 	换图标: 'Change icon',
 	重命名分类: 'Rename category',
+	重命名账本: 'Rename ledger',
+	重命名账本失败: 'Failed to rename the ledger',
 	取消: 'Cancel',
 	关闭: 'Close',
 	保存: 'Save',

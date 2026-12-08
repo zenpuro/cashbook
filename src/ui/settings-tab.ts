@@ -1,5 +1,4 @@
 import {
-	Modal,
 	Notice,
 	PluginSettingTab,
 	Setting,
@@ -14,15 +13,16 @@ import { getLocale, resolveLocale, setLocale, t } from '../i18n';
 import { DEFAULT_ROOT, presetCategories } from '../presets';
 import { resolveCategory, type Category, type Kind } from '../model';
 import { IconPickerModal } from './icon-picker';
+import { SheetModal } from './sheet';
 
 /** Ledger lifecycle lives on CashbookStore, not on the DataStore interface;
  * derive the extra surface from the concrete class instead of restating it. */
 type LedgerStore = DataStore &
-	Pick<CashbookStore, 'ensureLedger' | 'createLedger' | 'deleteLedger' | 'migrateRoot'>;
+	Pick<CashbookStore, 'ensureLedger' | 'createLedger' | 'renameLedger' | 'deleteLedger' | 'migrateRoot'>;
 
 function hasLedgerOps(store: DataStore): store is LedgerStore {
 	const ops = store as unknown as Record<string, unknown>;
-	return ['ensureLedger', 'createLedger', 'deleteLedger', 'migrateRoot'].every(
+	return ['ensureLedger', 'createLedger', 'renameLedger', 'deleteLedger', 'migrateRoot'].every(
 		(key) => typeof ops[key] === 'function',
 	);
 }
@@ -150,6 +150,39 @@ export class CashbookSettingTab extends PluginSettingTab {
 					}),
 				);
 			}
+			row.addButton((button) => {
+				button.buttonEl.setAttribute('data-cb-ledger-rename', '');
+				button.setButtonText(t('改名')).onClick(() => {
+					new RenameModal(this.app, t('重命名账本'), ledger, async (name) => {
+						if (!name) {
+							new Notice(t('账本名称不能为空'));
+							return false;
+						}
+						if (/[\\/]/.test(name) || name === '.' || name === '..') {
+							new Notice(t('账本名称不能包含路径分隔符'));
+							return false;
+						}
+						if (name !== ledger && settings.ledgers.includes(name)) {
+							new Notice(t('账本名称已存在'));
+							return false;
+						}
+						try {
+							await this.store.renameLedger(ledger, name);
+						} catch (err) {
+							new Notice(t('重命名账本失败') + ': ' + errorMessage(err));
+							return false;
+						}
+						if (name !== ledger) {
+							settings.ledgers = settings.ledgers.map((l) => (l === ledger ? name : l));
+							settings.categories[name] = settings.categories[ledger];
+							delete settings.categories[ledger];
+							if (settings.activeLedger === ledger) settings.activeLedger = name;
+							await this.persist();
+						}
+						return true;
+					}).open();
+				});
+			});
 			row.addButton((button) => {
 				let armed = false;
 				button.setButtonText(t('删除')).onClick(async () => {
@@ -329,7 +362,7 @@ export class CashbookSettingTab extends PluginSettingTab {
 			row.addButton((button) => {
 				button.buttonEl.setAttribute('data-cb-cat-rename', '');
 				button.setButtonText(t('改名')).onClick(() => {
-					new RenameCategoryModal(this.app, category.name, (name) => {
+					new RenameModal(this.app, t('重命名分类'), category.name, (name) => {
 						if (!name) {
 							new Notice(t('分类名称不能为空'));
 							return false;
@@ -383,21 +416,21 @@ export class CashbookSettingTab extends PluginSettingTab {
 }
 
 /** Returns true when the name was accepted; the modal stays open on rejection. */
-class RenameCategoryModal extends Modal {
+class RenameModal extends SheetModal {
 	private draft: string;
 
 	constructor(
 		app: App,
+		title: string,
 		initial: string,
-		private onSubmit: (name: string) => boolean,
+		private onSubmit: (name: string) => boolean | Promise<boolean>,
 	) {
-		super(app);
+		super(app, title);
 		this.draft = initial;
 	}
 
-	onOpen(): void {
-		this.contentEl.createDiv({ cls: 'modal-title', text: t('重命名分类') });
-		const setting = new Setting(this.contentEl);
+	protected renderSheet(el: HTMLElement): void {
+		const setting = new Setting(el);
 		setting.addText((text) =>
 			text.setValue(this.draft).onChange((value) => {
 				this.draft = value;
@@ -409,12 +442,10 @@ class RenameCategoryModal extends Modal {
 				.setButtonText(t('保存'))
 				.setCta()
 				.onClick(() => {
-					if (this.onSubmit(this.draft.trim())) this.close();
+					void (async () => {
+						if (await this.onSubmit(this.draft.trim())) this.close();
+					})();
 				}),
 		);
-	}
-
-	onClose(): void {
-		this.contentEl.empty();
 	}
 }

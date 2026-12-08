@@ -258,6 +258,41 @@ describe('ledger management', () => {
 		}
 	});
 
+	it('renameLedger moves the folder and its files and returns the trimmed id', async () => {
+		const { store, vault } = makeStore();
+		await store.addTxn(LEDGER, txn());
+		expect(await store.renameLedger(LEDGER, ' 旅行 ')).toBe('旅行');
+		expect(vault.files.has('Cashbook/旅行/2026-12.md')).toBe(true);
+		expect(vault.files.has(PATH)).toBe(false);
+		expect(await store.getMonth('旅行', MONTH)).toEqual([
+			{ ...txn(), loc: { file: 'Cashbook/旅行/2026-12.md', day: '2026-12-04', index: 0 } },
+		]);
+	});
+
+	it('renameLedger is a noop for the same name', async () => {
+		const { store, vault } = makeStore();
+		await store.addTxn(LEDGER, txn());
+		expect(await store.renameLedger(LEDGER, LEDGER)).toBe(LEDGER);
+		expect(vault.files.has(PATH)).toBe(true);
+	});
+
+	it('renameLedger rejects invalid names and duplicates from settings or the vault', async () => {
+		const { store, vault } = makeStore({ ledgers: [LEDGER, '旅行'] });
+		await store.addTxn(LEDGER, txn());
+		for (const name of ['', '   ', 'a/b', 'a\\b', '.', '..', '旅行']) {
+			await expect(store.renameLedger(LEDGER, name)).rejects.toThrow();
+		}
+		await vault.create('Cashbook/旧账/note.md', 'x');
+		await expect(store.renameLedger(LEDGER, '旧账')).rejects.toThrow();
+		expect(vault.files.has(PATH)).toBe(true);
+	});
+
+	it('renameLedger creates the new folder when the old one is missing', async () => {
+		const { store, vault } = makeStore();
+		expect(await store.renameLedger(LEDGER, '旅行')).toBe('旅行');
+		expect(vault.folderPaths()).toContain('Cashbook/旅行');
+	});
+
 	it('keeps two ledgers fully isolated', async () => {
 		const { store } = makeStore();
 		await store.addTxn(LEDGER, txn());

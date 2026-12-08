@@ -1011,3 +1011,44 @@
 .is-mobile .cb-key-confirm {
 	min-height: 56px;
 }
+
+/* Settings: one line per row on phones; Obsidian mobile stacks info over a
+   full-width control by default, which wastes the whole screen. */
+
+.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) {
+	flex-direction: row;
+	align-items: center;
+}
+
+.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) .setting-item-info {
+	flex: 1;
+	min-width: 0;
+}
+
+.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) .setting-item-control {
+	flex: none;
+}
+
+.is-mobile [data-cb-section] .setting-item-name {
+	font-size: 15px;
+}
+
+.is-mobile [data-cb-section] .setting-item-description {
+	font-size: 12px;
+}
+
+.is-mobile [data-cb-section] .setting-item-control input[type='text'] {
+	width: 140px;
+}
+
+.is-mobile [data-cb-section] .setting-item-control input[type='color'] {
+	width: 44px;
+	height: 28px;
+	padding: 0;
+}
+
+.is-mobile [data-cb-section] .setting-item-control button {
+	min-height: 32px;
+	padding: 4px 8px;
+	font-size: 12px;
+}

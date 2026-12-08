@@ -433,8 +433,15 @@ export class Setting {
 	descEl: HTMLElement = createDiv();
 
 	constructor(public containerEl: HTMLElement) {
-		this.settingEl.appendChild(this.nameEl);
-		this.settingEl.appendChild(this.descEl);
+		// Mirror the real DOM: .setting-item > .setting-item-info(name+desc) + .setting-item-control.
+		this.settingEl.addClass('setting-item');
+		this.nameEl.addClass('setting-item-name');
+		this.descEl.addClass('setting-item-description');
+		this.controlEl.addClass('setting-item-control');
+		const info = createDiv('setting-item-info');
+		info.appendChild(this.nameEl);
+		info.appendChild(this.descEl);
+		this.settingEl.appendChild(info);
 		this.settingEl.appendChild(this.controlEl);
 		this.containerEl.appendChild(this.settingEl);
 	}
@@ -450,6 +457,7 @@ export class Setting {
 	}
 
 	setHeading(): this {
+		this.settingEl.addClass('setting-item-heading');
 		return this;
 	}
 
