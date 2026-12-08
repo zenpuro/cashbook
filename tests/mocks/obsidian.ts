@@ -222,7 +222,10 @@ export class WorkspaceLeaf {
 
 export class Component {
 	registerEvent(_ref: unknown): void {}
-	registerDomEvent(_el: unknown, _type: string, _cb: unknown): void {}
+	registerDomEvent(el: EventTarget, type: string, cb: EventListener): void {
+		el.addEventListener(type, cb);
+		this.register(() => el.removeEventListener(type, cb));
+	}
 	register(cb: () => void): void {
 		this.cleanups.push(cb);
 	}

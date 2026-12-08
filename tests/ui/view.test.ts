@@ -1,12 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceLeaf } from 'obsidian';
-import { WorkspaceLeaf as MockLeaf } from '../mocks/obsidian';
+import { Modal as MockModal, WorkspaceLeaf as MockLeaf } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
 import { CashbookStore } from '../../src/data/store';
-import { monthOf, shiftMonth, todayStr } from '../../src/dates';
+import { monthLabel, monthOf, todayStr } from '../../src/dates';
 import { cents, type Txn } from '../../src/model';
 import { CashbookView, VIEW_TYPE_CASHBOOK } from '../../src/ui/view';
 import { flush, LEDGER, makeHost, q } from './helpers';
+
+// The mock Modal never mounts to document; capture sheets so tests can drive their DOM.
+const sheets: MockModal[] = [];
+vi.spyOn(MockModal.prototype, 'open').mockImplementation(function (this: MockModal) {
+	sheets.push(this);
+	document.body.appendChild(this.containerEl);
+	this.onOpen();
+});
+
+function lastSheet(): MockModal {
+	const sheet = sheets.at(-1);
+	if (!sheet) throw new Error('no sheet was opened');
+	return sheet;
+}
 
 const DAY = todayStr();
 const MONTH = monthOf(DAY);
@@ -31,6 +45,7 @@ async function makeView(host: CashbookHost): Promise<CashbookView> {
 
 afterEach(() => {
 	document.body.innerHTML = '';
+	sheets.length = 0;
 });
 
 describe('CashbookView: stats home', () => {
@@ -48,7 +63,7 @@ describe('CashbookView: stats home', () => {
 		expect(q(view.containerEl, '[data-cb-total="income"]').textContent).toBe('0.02');
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('33.66');
 		expect(q(view.containerEl, '[data-cb-total="balance"]').textContent).toBe('-33.64');
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(MONTH);
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(MONTH, 'zh'));
 		expect(q(view.containerEl, '[data-cb-tab="stats"]').classList.contains('is-active')).toBe(true);
 	});
 
@@ -268,31 +283,23 @@ describe('CashbookView: shell wiring', () => {
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('43.66');
 	});
 
-	it('month chevrons step between months and load their records', async () => {
-		const { host, store } = makeHost();
-		const prevMonth = shiftMonth(MONTH, -1);
-		await store.addTxn(LEDGER, txn({ day: prevMonth + '-15', amount: cents(-500), note: '' }));
+	it('lifts the tab bar above the mobile toolbar and re-measures on resize', async () => {
+		const { host } = makeHost();
+		const toolbar = document.body.createDiv('mobile-toolbar');
+		let top = window.innerHeight - 56;
+		toolbar.getBoundingClientRect = () => ({ top }) as unknown as DOMRect;
 		const view = await makeView(host);
+		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('56px');
 
-		q(view.containerEl, '[data-cb-month-prev]').click();
-		await flush();
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(prevMonth);
-		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('5.00');
-
-		q(view.containerEl, '[data-cb-month-next]').click();
-		await flush();
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(MONTH);
-		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('0.00');
+		top = window.innerHeight - 80;
+		window.dispatchEvent(new Event('resize'));
+		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('80px');
 	});
 
-	it('rapid chevron taps each step a month', async () => {
+	it('keeps a zero bottom inset when no mobile toolbar exists', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
-		const prev = q(view.containerEl, '[data-cb-month-prev]');
-		prev.click();
-		prev.click();
-		await flush();
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(shiftMonth(MONTH, -2));
+		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('0px');
 	});
 
 	it('ledger switch persists settings, resets the filter and refreshes', async () => {
@@ -344,87 +351,89 @@ describe('CashbookView: shell wiring', () => {
 	});
 });
 
-describe('CashbookView: month picker', () => {
+describe('CashbookView: month picker sheet', () => {
 	const YEAR = Number(MONTH.slice(0, 4));
+	const MONTH_NUM = Number(MONTH.slice(5, 7));
 
-	it('clicking the month label opens a popover with a year row and 12 months', async () => {
+	it('clicking the month label opens a wheel initialized to the displayed month', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
 
 		q(view.containerEl, '[data-cb-month-pick]').click();
-		const popover = q(view.containerEl, '[data-cb-month-popover]');
-		expect(q(popover, '.cb-picker-year-num').textContent).toBe(String(YEAR));
-		const cells = [...popover.querySelectorAll('[data-cb-picker-month]')];
-		expect(cells.map((c) => c.textContent)).toEqual([
+		const sheet = lastSheet();
+		expect(sheet.modalEl.classList.contains('cb-sheet')).toBe(true);
+		const yearCol = q(sheet.contentEl, '[data-cb-picker-year-col]');
+		const monthCol = q(sheet.contentEl, '[data-cb-picker-month-col]');
+		expect(yearCol.scrollTop).toBe((YEAR - 2000) * 44);
+		expect(monthCol.scrollTop).toBe((MONTH_NUM - 1) * 44);
+		expect(q(yearCol, '.cb-wheel-item.is-active').textContent).toBe(YEAR + '年');
+		expect(q(monthCol, '.cb-wheel-item.is-active').getAttribute('data-cb-picker-month')).toBe(String(MONTH_NUM));
+		expect([...monthCol.querySelectorAll('[data-cb-picker-month]')].map((c) => c.textContent)).toEqual([
 			'1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月',
 		]);
-		const active = cells.filter((c) => c.classList.contains('is-active'));
-		expect(active).toHaveLength(1);
-		expect(active[0].getAttribute('data-cb-picker-month')).toBe(String(Number(MONTH.slice(5, 7))));
 	});
 
-	it('year chevrons step the picker year without touching the displayed month', async () => {
-		const { host } = makeHost();
-		const view = await makeView(host);
-
-		q(view.containerEl, '[data-cb-month-pick]').click();
-		q(view.containerEl, '[data-cb-picker-prev-year]').click();
-		expect(q(view.containerEl, '.cb-picker-year-num').textContent).toBe(String(YEAR - 1));
-		expect(view.containerEl.querySelectorAll('[data-cb-picker-month].is-active')).toHaveLength(0);
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(MONTH);
-
-		q(view.containerEl, '[data-cb-picker-next-year]').click();
-		expect(q(view.containerEl, '.cb-picker-year-num').textContent).toBe(String(YEAR));
-		expect(view.containerEl.querySelectorAll('[data-cb-picker-month].is-active')).toHaveLength(1);
-	});
-
-	it('picking a month updates the label, reloads via store.getMonth and closes the popover', async () => {
-		const { host, store } = makeHost();
-		const target = YEAR + '-01';
-		await store.addTxn(LEDGER, txn({ day: target + '-15', amount: cents(-500), note: '' }));
-		const view = await makeView(host);
-		const getMonth = vi.spyOn(store, 'getMonth');
-
-		q(view.containerEl, '[data-cb-month-pick]').click();
-		q(view.containerEl, '[data-cb-picker-month="1"]').click();
-		await flush();
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(target);
-		expect(getMonth).toHaveBeenCalledWith(LEDGER, target);
-		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('5.00');
-		expect(view.containerEl.querySelector('[data-cb-month-popover]')).toBeNull();
-	});
-
-	it('picking a month in another year loads that month', async () => {
+	it('confirm reads both wheel positions, reloads via store.getMonth and closes', async () => {
 		const { host, store } = makeHost();
 		const target = YEAR - 1 + '-03';
 		await store.addTxn(LEDGER, txn({ day: target + '-15', amount: cents(-700), note: '' }));
 		const view = await makeView(host);
+		const getMonth = vi.spyOn(store, 'getMonth');
 
 		q(view.containerEl, '[data-cb-month-pick]').click();
-		q(view.containerEl, '[data-cb-picker-prev-year]').click();
-		q(view.containerEl, '[data-cb-picker-month="3"]').click();
+		const sheet = lastSheet();
+		q(sheet.contentEl, '[data-cb-picker-year-col]').scrollTop = (YEAR - 1 - 2000) * 44;
+		q(sheet.contentEl, '[data-cb-picker-month-col]').scrollTop = 2 * 44;
+		q(sheet.contentEl, '[data-cb-picker-confirm]').click();
 		await flush();
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(target);
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(target, 'zh'));
+		expect(getMonth).toHaveBeenCalledWith(LEDGER, target);
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('7.00');
-		expect(view.containerEl.querySelector('[data-cb-month-popover]')).toBeNull();
+		expect(sheet.contentEl.childNodes).toHaveLength(0);
+		expect(sheet.modalEl.classList.contains('cb-sheet')).toBe(false);
 	});
 
-	it('Escape closes the popover', async () => {
+	it('clicking a wheel item scrolls its column to that item', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
 
 		q(view.containerEl, '[data-cb-month-pick]').click();
-		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-		expect(view.containerEl.querySelector('[data-cb-month-popover]')).toBeNull();
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toBe(MONTH);
+		const sheet = lastSheet();
+		q(sheet.contentEl, '[data-cb-picker-month="3"]').click();
+		const monthCol = q(sheet.contentEl, '[data-cb-picker-month-col]');
+		expect(monthCol.scrollTop).toBe(2 * 44);
+		expect(q(monthCol, '.cb-wheel-item.is-active').getAttribute('data-cb-picker-month')).toBe('3');
+		q(sheet.contentEl, '[data-cb-picker-confirm]').click();
+		await flush();
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(YEAR + '-03', 'zh'));
 	});
 
-	it('an outside click closes the popover', async () => {
+	it('clamps out-of-range wheel positions to the last year and December', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
 
 		q(view.containerEl, '[data-cb-month-pick]').click();
-		document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		expect(view.containerEl.querySelector('[data-cb-month-popover]')).toBeNull();
+		const sheet = lastSheet();
+		q(sheet.contentEl, '[data-cb-picker-year-col]').scrollTop = 999999;
+		q(sheet.contentEl, '[data-cb-picker-month-col]').scrollTop = 999999;
+		q(sheet.contentEl, '[data-cb-picker-confirm]').click();
+		await flush();
+		const last = new Date().getFullYear() + 1 + '-12';
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(last, 'zh'));
+	});
+
+	it('cancel and the close button dismiss without changing the month', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		q(lastSheet().contentEl, '[data-cb-picker-cancel]').click();
+		expect(lastSheet().contentEl.childNodes).toHaveLength(0);
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(MONTH, 'zh'));
+
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		q(lastSheet().contentEl, '[data-cb-sheet-close]').click();
+		expect(lastSheet().contentEl.childNodes).toHaveLength(0);
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(MONTH, 'zh'));
 	});
 });

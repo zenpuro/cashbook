@@ -55,3 +55,10 @@ const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
 export function monthName(month: number, locale: 'zh' | 'en'): string {
 	return locale === 'zh' ? MONTHS_ZH[month - 1] : MONTHS_EN[month - 1];
 }
+
+/** Top-bar month label: zh `2026年12月`, en `Dec 2026`. */
+export function monthLabel(month: string, locale: 'zh' | 'en'): string {
+	const y = Number(month.slice(0, 4));
+	const m = Number(month.slice(5, 7));
+	return locale === 'zh' ? y + '年' + m + '月' : monthName(m, locale) + ' ' + y;
+}

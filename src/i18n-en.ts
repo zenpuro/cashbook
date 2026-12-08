@@ -39,6 +39,7 @@ export const EN: Record<string, string> = {
 	换图标: 'Change icon',
 	重命名分类: 'Rename category',
 	取消: 'Cancel',
+	关闭: 'Close',
 	保存: 'Save',
 	记账本: 'Cashbook',
 	打开记账本: 'Open Cashbook',

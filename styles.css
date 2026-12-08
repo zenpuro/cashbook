@@ -2,12 +2,18 @@
    colors arrive as --cb-expense / --cb-income set on the view/modal container. */
 
 .cb-view {
-	container-type: inline-size;
 	position: relative;
 	display: flex;
 	flex-direction: column;
 	height: 100%;
 	padding: 0;
+	box-sizing: border-box;
+}
+
+/* Obsidian mobile floats .mobile-toolbar over the view bottom; view.ts measures
+   it into --cb-bottom-inset so the tab bar and FAB stay reachable. */
+.is-mobile .cb-view {
+	padding-bottom: var(--cb-bottom-inset, 0px);
 }
 
 .cb-income {
@@ -34,79 +40,32 @@
 	min-height: 44px;
 }
 
-.cb-month {
-	position: relative;
-	display: flex;
-	align-items: center;
-	min-height: 44px;
-}
-
 .cb-month-label {
-	min-width: 7ch;
-	min-height: 44px;
-	text-align: center;
-	background: transparent;
-	border: none;
-	box-shadow: none;
-	color: var(--text-normal);
-	font-variant-numeric: tabular-nums;
-	cursor: pointer;
-}
-
-.cb-month-popover {
-	position: absolute;
-	top: calc(100% + 4px);
-	right: 0;
-	z-index: var(--layer-popover);
-	width: 216px;
-	padding: 8px;
-	background: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-m);
-	box-shadow: var(--shadow-s);
-}
-
-.cb-picker-year {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	margin-bottom: 4px;
-}
-
-.cb-picker-year-num {
-	font-weight: var(--font-semibold);
-	color: var(--text-normal);
-	font-variant-numeric: tabular-nums;
-}
-
-.cb-picker-grid {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
 	gap: 4px;
-}
-
-.cb-picker-month {
 	min-height: 44px;
+	padding: 0 8px;
+	background: transparent;
 	border: none;
 	box-shadow: none;
-	border-radius: var(--radius-s);
-	background: transparent;
 	color: var(--text-normal);
+	font-size: 15px;
+	font-variant-numeric: tabular-nums;
 	cursor: pointer;
 }
 
-.cb-picker-month:hover {
-	background: var(--background-modifier-hover);
+.cb-month-chev {
+	display: flex;
+	color: var(--text-muted);
 }
 
-.cb-picker-month.is-active {
-	background: var(--interactive-accent);
-	color: var(--text-on-accent);
-	font-weight: var(--font-semibold);
+.cb-month-chev svg {
+	width: 14px;
+	height: 14px;
 }
 
-.cb-gear,
-.cb-month-btn {
+.cb-gear {
 	min-width: 44px;
 	min-height: 44px;
 	display: flex;
@@ -119,9 +78,13 @@
 	cursor: pointer;
 }
 
-.cb-gear:hover,
-.cb-month-btn:hover {
+.cb-gear:hover {
 	color: var(--text-normal);
+}
+
+.cb-gear svg {
+	width: 20px;
+	height: 20px;
 }
 
 /* Page body */
@@ -156,7 +119,7 @@
 .cb-card {
 	background: var(--background-secondary);
 	border-radius: var(--radius-m);
-	padding: 12px;
+	padding: 10px;
 }
 
 .cb-card-label {
@@ -166,7 +129,7 @@
 }
 
 .cb-card-value {
-	font-size: 20px;
+	font-size: 18px;
 	font-weight: var(--font-bold);
 	font-variant-numeric: tabular-nums;
 	overflow-wrap: anywhere;
@@ -444,6 +407,10 @@
 	z-index: var(--layer-cover);
 }
 
+.is-mobile .cb-fab {
+	bottom: calc(76px + var(--cb-bottom-inset, 0px));
+}
+
 .cb-fab:hover {
 	background: var(--interactive-accent-hover);
 }
@@ -483,8 +450,13 @@
 	display: flex;
 }
 
+.cb-tab-icon svg {
+	width: 22px;
+	height: 22px;
+}
+
 .cb-tab-label {
-	font-size: var(--font-ui-smaller);
+	font-size: 11px;
 }
 
 /* Add modal */
@@ -703,22 +675,134 @@
 	height: 48px;
 }
 
-/* Narrow pane: single column cards, roomier keys */
+/* Sheets: every dialog shares SheetModal; bottom-anchored only on mobile */
 
-@container (max-width: 420px) {
-	.cb-cards {
-		grid-template-columns: 1fr;
-	}
+.cb-sheet {
+	background: var(--background-primary);
+}
 
-	.cb-card {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-	}
+.is-mobile .cb-sheet-container {
+	align-items: flex-end;
+	padding: 0;
+}
 
-	.cb-card-label {
-		margin-bottom: 0;
-	}
+.is-mobile .cb-sheet-container .cb-sheet {
+	width: 100%;
+	max-width: 100%;
+	margin: 0;
+	border-radius: 16px 16px 0 0;
+	max-height: 85vh;
+	overflow-y: auto;
+}
+
+.cb-sheet-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px 16px 0;
+}
+
+.cb-sheet-title {
+	font-size: 17px;
+	font-weight: var(--font-semibold);
+	color: var(--text-normal);
+}
+
+.cb-sheet-close {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.cb-sheet-close svg {
+	width: 20px;
+	height: 20px;
+}
+
+.cb-sheet-actions {
+	display: flex;
+	gap: 12px;
+	padding: 16px;
+}
+
+.cb-sheet-btn {
+	flex: 1;
+	min-height: 44px;
+	border: none;
+	box-shadow: none;
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	font-size: 15px;
+	cursor: pointer;
+}
+
+.cb-sheet-btn-cta {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-weight: var(--font-semibold);
+}
+
+/* Month wheel: 44px items, 88px spacers, center band marks the selection */
+
+.cb-wheel {
+	position: relative;
+	display: flex;
+	padding: 8px 16px 0;
+}
+
+.cb-wheel-band {
+	position: absolute;
+	left: 16px;
+	right: 16px;
+	top: 96px;
+	height: 44px;
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+	pointer-events: none;
+}
+
+.cb-wheel-col {
+	flex: 1;
+	height: 220px;
+	overflow-y: auto;
+	scroll-snap-type: y mandatory;
+	scrollbar-width: none;
+}
+
+.cb-wheel-col::-webkit-scrollbar {
+	display: none;
+}
+
+.cb-wheel-spacer {
+	height: 88px;
+}
+
+.cb-wheel-item {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 44px;
+	scroll-snap-align: center;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: 15px;
+	cursor: pointer;
+}
+
+.cb-wheel-item.is-active {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
 }
 
 .is-mobile .cb-key,
