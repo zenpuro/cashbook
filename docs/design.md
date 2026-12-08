@@ -79,7 +79,7 @@ groupByDay(txns: LocatedTxn[]): { day: string; txns: LocatedTxn[]; income: Cents
 - `CashbookView extends ItemView`，viewType `cashbook-view`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`。首页 = 统计页。底部 tab：统计 / 明细（微信记账本式）。顶栏：账本切换 dropdown、月份标签按钮（zh `2026年12月` / en `Dec 2026` + chevron-down，点击开 MonthPickerSheet；无 ‹ › 步进按钮）、设置齿轮（`app.setting.open(); app.setting.openTabById('cashbook')`）。右下浮动"记一笔"按钮 → `host.openAddModal()`。视图在 draw 时测量 `document.querySelector('.mobile-toolbar')`，`--cb-bottom-inset = max(0, innerHeight - rect.top)`（无 toolbar 则 0）设到 containerEl，window resize 重测；`.is-mobile .cb-view` 用该 inset 做 padding-bottom，FAB bottom 加同一 inset，tabbar 不被 Obsidian 移动端工具栏遮挡。
 - 统计页：收入/支出/结余汇总卡（收入用 incomeColor、支出用 expenseColor）；支出/收入构成切换；SVG 环形图（零依赖）+ 分类进度条（金额降序，含百分比）；点击分类 → 明细页并按该分类过滤。按月筛选默认当月。
 - 明细页：月份 + 类型（全部分类/某分类）筛选，默认当月全部；分类选项按支出/收入 optgroup 分组（未注册分类按金额符号归组，同 key 只保留首次出现的一项）；按日分组倒序（新日在上），日头显示日期+星期+当日出/入合计；行：分类图标、分类名、time|备注、带符号金额（收入 incomeColor / 支出 expenseColor）。点击行 → `host.openAddModal({...txn, loc})` 编辑。
-- 记一笔弹窗 `AddModal extends Modal`：支出/收入分段切换、日期 input[type=date] 默认今天、金额显示区（表达式小字+结果大字）、分类图标网格（当前 kind 的账本分类）、备注输入、计算器键盘。键盘 4 列：`7 8 9 ⌫` / `4 5 6 ÷` / `1 2 3 ×` / `. 0 − +` / `确定`（占满一行）。确定 = 求值并保存（金额必须 > 0，分类必选，默认选第一个）。保存调用 store.addTxn / updateTxn。编辑态预填并提供删除按钮（删除需确认，可用二次点击或 Modal）。
+- 记一笔弹窗 `AddModal extends SheetModal`（无头部标题，保留 `cb-modal` class 与 income 切换）：支出/收入分段切换、日期按钮（zh `12月8日` / en `Dec 8` + chevron-down，点击开 DayPickerSheet，内部 day 字符串变量）、金额显示区（表达式小字+结果大字）、分类图标网格（当前 kind 的账本分类；phone 6 列 minmax(48px,1fr)，圆 40/svg 20/标签 11）、备注触发按钮（显示已填备注或灰色「添加备注」，点击开 NoteSheet，note 存闭包变量）、计算器键盘。键盘 4 列：`7 8 9 ⌫` / `4 5 6 ÷` / `1 2 3 ×` / `. 0 − +` / `确定`（占满一行）。确定 = 求值并保存（金额必须 > 0，分类必选，默认选第一个，day 必须合法）。保存调用 store.addTxn / updateTxn。编辑态预填并提供删除按钮（删除需确认，可用二次点击或 Modal）。mobile 下 max-height 92vh。
 - `src/ui/calculator.ts`：`evaluateExpression(expr: string): Cents | null`。支持 + − × ÷（兼容 * /）、小数、先乘除后加减；非法/未完成/除零 → null；结果四舍五入到分。
 - 颜色：容器 style 设 `--cb-expense` / `--cb-income`（来自 settings），styles.css 全部用 Obsidian CSS 变量适配明暗主题。汇总卡恒 3 列（label 上 value 下，value 18px bold）；触控目标 ≥ 44px；底部弹层布局只在 `.is-mobile` 生效。图标/文字尺寸显式 px（微信参照：正文 15、次级 12、日头 15 semibold、金额 17 semibold、图标圆 40/svg 20、分类格标签 11、tab 图标 22/标签 11）。
 - 所有文案走 `t('中文')`（src/i18n.ts）。日期工具用 src/dates.ts（含 `monthLabel(month, locale)` 顶栏标签），金额显示用 src/data/amount.ts。
@@ -98,9 +98,15 @@ export class SheetModal extends Modal {
 export class MonthPickerSheet extends SheetModal {
 	constructor(app: App, current: string, onPick: (month: string) => void)
 }
+export class DayPickerSheet extends SheetModal {
+	constructor(app: App, day: string, onPick: (day: string) => void)
+}
+export class NoteSheet extends SheetModal {
+	constructor(app: App, note: string, onSubmit: (note: string) => void)
+}
 ```
 
-CSS：`.is-mobile .cb-sheet-container { align-items: flex-end; padding: 0 }`，`.is-mobile .cb-sheet-container .cb-sheet { width/max-width 100%; margin 0; border-radius 16px 16px 0 0; max-height 85vh }`；桌面保持居中 modal。MonthPickerSheet 是微信式双列滚轮：年（2000..当前年+1）、月（1..12）；列高 220px，项高 44px，上下 88px spacer，scroll-snap；选中项 = `clamp(Math.round(scrollTop / 44))`；点击项直接赋值 scrollTop（jsdom 可测）；确定读两列 scrollTop 回调后 close，取消/关闭 X 直接 close。月份名是数据（dates.ts `monthName`），不走 i18n 词典。
+CSS：`.is-mobile .cb-sheet-container { align-items: flex-end; padding: 0 }`，`.is-mobile .cb-sheet-container .cb-sheet { width/max-width 100%; margin 0; border-radius 16px 16px 0 0; max-height 85vh }`（AddModal 92vh）；桌面保持居中 modal。MonthPickerSheet 是微信式双列滚轮：年（2000..当前年+1）、月（1..12）；列高 220px，项高 44px，上下 88px spacer，scroll-snap；选中项 = `clamp(Math.round(scrollTop / 44))`；点击项直接赋值 scrollTop（jsdom 可测）；确定读两列 scrollTop 回调后 close，取消/关闭 X 直接 close。DayPickerSheet（标题「请选择时间」）：月导航 ‹ `data-cb-cal-prev` / 标签 / › `data-cb-cal-next`，星期头（dates.ts `weekdayHeader`），日格 `data-cb-day-cell="YYYY-MM-DD"`；今天以后 disabled，选中日实心 accent，点击回调并 close；打开时显示传入 day 所在月。NoteSheet（标题「添加备注」）：input `data-cb-note` + 确定 `data-cb-note-confirm`，确定/Enter → onSubmit(trim 后原文) 并 close。月份名与日标签是数据（dates.ts `monthName` / `monthLabel` / `dayLabel`），不走 i18n 词典。
 
 ## C 设置与 i18n 契约
 
@@ -126,7 +132,7 @@ CSS：`.is-mobile .cb-sheet-container { align-items: flex-end; padding: 0 }`，`
 ## main.ts 接线契约（B 必须按此导出）
 
 - `src/ui/view.ts`：`export const VIEW_TYPE_CASHBOOK = 'cashbook-view'`；`export class CashbookView extends ItemView`，构造 `(leaf: WorkspaceLeaf, host: CashbookHost)`，公开方法 `refresh(): Promise<void>`（重绘当前 tab，供 refreshAll 调用）。
-- `src/ui/add-modal.ts`：`export class AddModal extends Modal`，构造 `(host: CashbookHost, prefill?: AddPrefill)`；`export function refreshAddModals(): void`（refreshAll 调用，刷新打开的弹窗）。
+- `src/ui/add-modal.ts`：`export class AddModal extends SheetModal`，构造 `(host: CashbookHost, prefill?: AddPrefill)`；`export function refreshAddModals(): void`（refreshAll 调用，刷新打开的弹窗）。
 - main.ts 命令 id：`open`、`add-transaction`（完整 id 带 `cashbook:` 前缀）。
 
 ## 验证标记（B/C 必须落这些 data-* 属性，CDP 验证脚本依赖它们）
@@ -135,7 +141,7 @@ CSS：`.is-mobile .cb-sheet-container { align-items: flex-end; padding: 0 }`，`
 - 顶栏：账本 `data-cb-ledger`（select）、月份标签 `data-cb-month`（兼弹层按钮 `data-cb-month-pick`）、设置齿轮 `data-cb-settings`
 - 弹层：关闭 X `data-cb-sheet-close`；月份滚轮列 `data-cb-picker-year-col` / `data-cb-picker-month-col`，项 `data-cb-picker-year="2026"` / `data-cb-picker-month="1"…"12"`，按钮 `data-cb-picker-cancel` / `data-cb-picker-confirm`
 - 浮动记一笔按钮 `data-cb-add`
-- 记一笔弹窗根 `data-cb-modal="add"`；kind 切换 `data-cb-kind="expense"|"income"`；日期 `data-cb-date`；金额显示 `data-cb-amount`；表达式 `data-cb-expr`；备注 `data-cb-note`；分类格 `data-cb-category="<显示名>"`；键盘键 `data-cb-key="0"…"9"|"."|"back"|"add"|"sub"|"mul"|"div"|"confirm"`；编辑态删除 `data-cb-delete`
+- 记一笔弹窗根 `data-cb-modal="add"`；kind 切换 `data-cb-kind="expense"|"income"`；日期按钮 `data-cb-date`；金额显示 `data-cb-amount`；表达式 `data-cb-expr`；备注触发 `data-cb-note-open`，备注输入在 NoteSheet 内 `data-cb-note`（确定 `data-cb-note-confirm`）；日历日格 `data-cb-day-cell="YYYY-MM-DD"`，月导航 `data-cb-cal-prev` / `data-cb-cal-next`；分类格 `data-cb-category="<显示名>"`；键盘键 `data-cb-key="0"…"9"|"."|"back"|"add"|"sub"|"mul"|"div"|"confirm"`；编辑态删除 `data-cb-delete`
 - 统计页：汇总 `data-cb-total="income"|"expense"|"balance"`；构成切换 `data-cb-compose="expense"|"income"`；分类条 `data-cb-bar="<分类名>"`
 - 明细页：行 `data-cb-txn`；日分组 `data-cb-day="YYYY-MM-DD"`；分类筛选 `data-cb-filter`
 - 设置页分区 `data-cb-section="general"|"ledgers"|"colors"|"categories"`；根目录输入 `data-cb-root`；应用按钮 `data-cb-root-apply`；新增账本 `data-cb-ledger-add`；颜色 `data-cb-color="expense"|"income"`

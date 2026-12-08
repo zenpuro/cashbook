@@ -1,11 +1,12 @@
-import { Modal, Notice, setIcon } from 'obsidian';
+import { Notice, setIcon } from 'obsidian';
 import type { CashbookHost } from '../contracts';
 import { formatAmount } from '../data/amount';
-import { isValidDay, nowTimeStr, todayStr } from '../dates';
-import { t } from '../i18n';
+import { dayLabel, isValidDay, nowTimeStr, todayStr } from '../dates';
+import { getLocale, t } from '../i18n';
 import { cents, kindOf, type Category, type Kind, type Txn, type TxnLocation } from '../model';
 import { evaluateExpression } from './calculator';
 import { categoryDisplay } from './detail-page';
+import { DayPickerSheet, NoteSheet, SheetModal } from './sheet';
 
 export type AddPrefill = Partial<Txn> & { kind?: Kind; loc?: TxnLocation };
 
@@ -43,22 +44,29 @@ export function pressKey(expr: string, key: string): string {
 
 const openModals = new Set<AddModal>();
 
-export class AddModal extends Modal {
+export class AddModal extends SheetModal {
 	private refreshGrid: (() => void) | null = null;
+	private syncText: (() => void) | null = null;
 
 	constructor(
 		private host: CashbookHost,
 		private prefill?: AddPrefill,
 	) {
-		super(host.app);
+		super(host.app, '');
 	}
 
 	onOpen(): void {
 		openModals.add(this);
-		const { contentEl, modalEl } = this;
+		super.onOpen();
+	}
+
+	protected renderSheet(contentEl: HTMLElement): void {
+		const { modalEl } = this;
 		let kind: Kind = this.prefill?.kind ?? (this.prefill?.amount != null ? kindOf(this.prefill.amount) : 'expense');
 		let expr = this.prefill?.amount != null ? formatAmount(this.prefill.amount) : '';
 		let category = this.prefill?.category ?? '';
+		let day = this.prefill?.day ?? todayStr();
+		let note = this.prefill?.note ?? '';
 		const time = this.prefill?.time ?? (this.prefill?.loc ? '' : nowTimeStr());
 		const loc = this.prefill?.loc;
 		let deleteArmed = false;
@@ -70,7 +78,6 @@ export class AddModal extends Modal {
 
 		modalEl.addClass('cb-modal');
 		modalEl.setAttribute('data-cb-modal', 'add');
-		contentEl.empty();
 		contentEl.addClass('cb-add');
 
 		let deleteBtn: HTMLButtonElement | null = null;
@@ -102,13 +109,19 @@ export class AddModal extends Modal {
 			});
 			kindBtns.set(k, btn);
 		}
-		const dateEl = kindRow.createEl('input', {
+		const dateEl = kindRow.createEl('button', {
 			cls: 'cb-date',
-			type: 'date',
-			value: this.prefill?.day ?? todayStr(),
-			attr: { 'data-cb-date': '', 'aria-label': t('选择日期') },
+			attr: { 'data-cb-date': '', 'aria-label': t('选择日期'), type: 'button' },
 		});
-		dateEl.addEventListener('input', disarm);
+		const dateText = dateEl.createSpan('cb-date-text');
+		setIcon(dateEl.createSpan('cb-date-chev'), 'chevron-down');
+		dateEl.addEventListener('click', () => {
+			new DayPickerSheet(this.host.app, day, (picked) => {
+				day = picked;
+				this.syncText?.();
+				disarm();
+			}).open();
+		});
 
 		const amountBox = contentEl.createDiv('cb-amount-box');
 		const exprEl = amountBox.createDiv({ cls: 'cb-expr', attr: { 'data-cb-expr': '' } });
@@ -144,14 +157,22 @@ export class AddModal extends Modal {
 			}
 		};
 
-		const noteEl = contentEl.createEl('input', {
-			cls: 'cb-note',
-			type: 'text',
-			placeholder: t('添加备注'),
-			value: this.prefill?.note ?? '',
-			attr: { 'data-cb-note': '', 'aria-label': t('添加备注') },
+		const noteBtn = contentEl.createEl('button', {
+			cls: 'cb-note-open',
+			attr: { 'data-cb-note-open': '', type: 'button' },
 		});
-		noteEl.addEventListener('input', disarm);
+		noteBtn.addEventListener('click', () => {
+			new NoteSheet(this.host.app, note, (value) => {
+				note = value;
+				this.syncText?.();
+				disarm();
+			}).open();
+		});
+		this.syncText = (): void => {
+			dateText.textContent = dayLabel(day, getLocale());
+			noteBtn.textContent = note || t('添加备注');
+			noteBtn.toggleClass('is-placeholder', note === '');
+		};
 
 		if (loc) {
 			const btn = contentEl.createEl('button', {
@@ -219,16 +240,16 @@ export class AddModal extends Modal {
 					new Notice(t('请选择分类'));
 					return;
 				}
-				if (!isValidDay(dateEl.value)) {
+				if (!isValidDay(day)) {
 					new Notice(t('请选择日期'));
 					return;
 				}
 				const txn: Txn = {
-					day: dateEl.value,
+					day,
 					time,
 					category,
 					amount: kind === 'expense' ? cents(0 - value) : value,
-					note: noteEl.value.trim(),
+					note,
 				};
 				saving = true;
 				confirmBtn.disabled = true;
@@ -251,15 +272,17 @@ export class AddModal extends Modal {
 		};
 		syncKind();
 		refreshAmount();
+		this.syncText();
 		this.refresh();
 	}
 
 	onClose(): void {
 		openModals.delete(this);
 		this.refreshGrid = null;
-		this.contentEl.empty();
+		this.syncText = null;
 		this.modalEl.removeClass('cb-modal', 'cb-modal-income');
 		this.modalEl.removeAttribute('data-cb-modal');
+		super.onClose();
 	}
 
 	/** refreshAddModals() calls this so an open modal follows settings changes. */
@@ -267,6 +290,7 @@ export class AddModal extends Modal {
 		this.containerEl.style.setProperty('--cb-expense', this.host.settings.expenseColor);
 		this.containerEl.style.setProperty('--cb-income', this.host.settings.incomeColor);
 		this.refreshGrid?.();
+		this.syncText?.();
 	}
 }
 

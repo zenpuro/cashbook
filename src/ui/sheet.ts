@@ -1,5 +1,5 @@
 import { Modal, setIcon, type App } from 'obsidian';
-import { monthName } from '../dates';
+import { monthLabel, monthName, monthOf, shiftMonth, todayStr, weekdayHeader } from '../dates';
 import { getLocale, t } from '../i18n';
 
 /** Base for every cashbook dialog: bottom sheet on mobile (.is-mobile), centered modal on desktop. */
@@ -122,5 +122,107 @@ export class MonthPickerSheet extends SheetModal {
 			this.onPick(year + '-' + String(month).padStart(2, '0'));
 			this.close();
 		});
+	}
+}
+
+/** WeChat-style calendar; days after today are disabled, picking a day closes the sheet. */
+export class DayPickerSheet extends SheetModal {
+	constructor(
+		app: App,
+		private day: string,
+		private onPick: (day: string) => void,
+	) {
+		super(app, t('请选择时间'));
+	}
+
+	protected renderSheet(el: HTMLElement): void {
+		const today = todayStr();
+		let shown = monthOf(this.day);
+
+		const nav = el.createDiv('cb-cal-nav');
+		// aria-labels are the target months: data, not copy, so no new i18n keys.
+		const prev = nav.createEl('button', {
+			cls: 'cb-cal-nav-btn',
+			attr: { 'data-cb-cal-prev': '', type: 'button' },
+		});
+		setIcon(prev, 'chevron-left');
+		const title = nav.createDiv('cb-cal-title');
+		const next = nav.createEl('button', {
+			cls: 'cb-cal-nav-btn',
+			attr: { 'data-cb-cal-next': '', type: 'button' },
+		});
+		setIcon(next, 'chevron-right');
+		const grid = el.createDiv('cb-cal');
+
+		const render = (): void => {
+			title.textContent = monthLabel(shown, getLocale());
+			prev.setAttribute('aria-label', shiftMonth(shown, -1));
+			next.setAttribute('aria-label', shiftMonth(shown, 1));
+			grid.empty();
+			for (const w of weekdayHeader(getLocale())) grid.createDiv({ cls: 'cb-cal-week', text: w });
+			const y = Number(shown.slice(0, 4));
+			const m = Number(shown.slice(5, 7));
+			const lead = new Date(y, m - 1, 1).getDay();
+			for (let i = 0; i < lead; i++) grid.createDiv('cb-cal-pad');
+			for (let d = 1; d <= new Date(y, m, 0).getDate(); d++) {
+				const day = shown + '-' + String(d).padStart(2, '0');
+				const cell = grid.createEl('button', {
+					cls: 'cb-cal-day' + (day === this.day ? ' is-active' : ''),
+					text: String(d),
+					attr: { 'data-cb-day-cell': day, type: 'button' },
+				});
+				if (day > today) {
+					cell.disabled = true;
+					continue;
+				}
+				cell.addEventListener('click', () => {
+					this.onPick(day);
+					this.close();
+				});
+			}
+		};
+		prev.addEventListener('click', () => {
+			shown = shiftMonth(shown, -1);
+			render();
+		});
+		next.addEventListener('click', () => {
+			shown = shiftMonth(shown, 1);
+			render();
+		});
+		render();
+	}
+}
+
+export class NoteSheet extends SheetModal {
+	constructor(
+		app: App,
+		private note: string,
+		private onSubmit: (note: string) => void,
+	) {
+		super(app, t('添加备注'));
+	}
+
+	protected renderSheet(el: HTMLElement): void {
+		const input = el.createEl('input', {
+			cls: 'cb-note-input',
+			type: 'text',
+			value: this.note,
+			placeholder: t('添加备注'),
+			attr: { 'data-cb-note': '', 'aria-label': t('添加备注') },
+		});
+		const submit = (): void => {
+			this.onSubmit(input.value.trim());
+			this.close();
+		};
+		input.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter') submit();
+		});
+		const actions = el.createDiv('cb-sheet-actions');
+		const confirm = actions.createEl('button', {
+			cls: 'cb-sheet-btn cb-sheet-btn-cta',
+			text: t('确定'),
+			attr: { 'data-cb-note-confirm': '', type: 'button' },
+		});
+		confirm.addEventListener('click', submit);
 	}
 }

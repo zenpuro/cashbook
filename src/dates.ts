@@ -41,6 +41,13 @@ export function shiftMonth(month: string, delta: number): string {
 
 const WEEKDAYS_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEK_HEADER_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+const WEEK_HEADER_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+/** Calendar header row, Sunday first. */
+export function weekdayHeader(locale: 'zh' | 'en'): string[] {
+	return locale === 'zh' ? WEEK_HEADER_ZH : WEEK_HEADER_EN;
+}
 
 export function weekdayName(day: string, locale: 'zh' | 'en'): string {
 	const [y, m, d] = day.split('-').map(Number);
@@ -61,4 +68,11 @@ export function monthLabel(month: string, locale: 'zh' | 'en'): string {
 	const y = Number(month.slice(0, 4));
 	const m = Number(month.slice(5, 7));
 	return locale === 'zh' ? y + '年' + m + '月' : monthName(m, locale) + ' ' + y;
+}
+
+/** Date button label: zh `12月8日`, en `Dec 8`. */
+export function dayLabel(day: string, locale: 'zh' | 'en'): string {
+	const m = Number(day.slice(5, 7));
+	const d = Number(day.slice(8, 10));
+	return locale === 'zh' ? m + '月' + d + '日' : monthName(m, locale) + ' ' + d;
 }

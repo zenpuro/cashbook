@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Notice } from '../mocks/obsidian';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Modal as MockModal, Notice } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
-import { monthOf, todayStr } from '../../src/dates';
+import { dayLabel, monthOf, shiftMonth, todayStr } from '../../src/dates';
 import { cents, type LocatedTxn } from '../../src/model';
 import { AddModal, pressKey, refreshAddModals, type AddPrefill } from '../../src/ui/add-modal';
 import { setLocale } from '../../src/i18n';
@@ -10,11 +10,31 @@ import { flush, LEDGER, makeHost, q } from './helpers';
 const DAY = todayStr();
 const PATH = 'Cashbook/' + LEDGER + '/' + monthOf(DAY) + '.md';
 
+// The mock Modal never mounts to document; capture modals/sheets so tests can drive their DOM.
+const sheets: MockModal[] = [];
+vi.spyOn(MockModal.prototype, 'open').mockImplementation(function (this: MockModal) {
+	sheets.push(this);
+	document.body.appendChild(this.containerEl);
+	this.onOpen();
+});
+
+function lastSheet(): MockModal {
+	const sheet = sheets.at(-1);
+	if (!sheet) throw new Error('no sheet was opened');
+	return sheet;
+}
+
 function openModal(host: CashbookHost, prefill?: AddPrefill): AddModal {
 	const modal = new AddModal(host, prefill);
 	modal.open();
-	document.body.appendChild(modal.containerEl);
 	return modal;
+}
+
+function setNote(modal: AddModal, value: string): void {
+	q(modal.modalEl, '[data-cb-note-open]').click();
+	const sheet = lastSheet();
+	(q(sheet.contentEl, '[data-cb-note]') as HTMLInputElement).value = value;
+	q(sheet.contentEl, '[data-cb-note-confirm]').click();
 }
 
 function press(modal: AddModal, ...keys: string[]): void {
@@ -41,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
 	setLocale('zh');
 	document.body.innerHTML = '';
+	sheets.length = 0;
 });
 
 describe('pressKey reducer', () => {
@@ -74,7 +95,7 @@ describe('AddModal: new entry', () => {
 		const modal = openModal(host);
 		expect(modal.modalEl.getAttribute('data-cb-modal')).toBe('add');
 		expect(q(modal.modalEl, '[data-cb-kind="expense"]').classList.contains('is-active')).toBe(true);
-		expect((q(modal.modalEl, '[data-cb-date]') as HTMLInputElement).value).toBe(DAY);
+		expect(q(modal.modalEl, '[data-cb-date]').textContent).toContain(dayLabel(DAY, 'zh'));
 		expect(amountText(modal)).toBe('0.00');
 		const active = q(modal.modalEl, '.cb-cell.is-active');
 		expect(active.getAttribute('data-cb-category')).toBe('餐饮');
@@ -87,7 +108,7 @@ describe('AddModal: new entry', () => {
 		press(modal, '1', '2', '.', '5');
 		expect(exprText(modal)).toBe('12.5');
 		expect(amountText(modal)).toBe('12.50');
-		(q(modal.modalEl, '[data-cb-note]') as HTMLInputElement).value = '午饭';
+		setNote(modal, '午饭');
 		q(modal.modalEl, '[data-cb-key="confirm"]').click();
 		await flush();
 
@@ -143,9 +164,8 @@ describe('AddModal: new entry', () => {
 
 	it('rejects an invalid date', async () => {
 		const { host, app } = makeHost();
-		const modal = openModal(host);
+		const modal = openModal(host, { day: 'not-a-day' });
 		press(modal, '5');
-		(q(modal.modalEl, '[data-cb-date]') as HTMLInputElement).value = '';
 		q(modal.modalEl, '[data-cb-key="confirm"]').click();
 		await flush();
 		expect(Notice.shown.at(-1)?.message).toBe('请选择日期');
@@ -169,9 +189,9 @@ describe('AddModal: edit mode', () => {
 		const { host, app } = makeHost();
 		const txn = await seededTxn(host);
 		const modal = openModal(host, { ...txn });
-		expect((q(modal.modalEl, '[data-cb-date]') as HTMLInputElement).value).toBe(DAY);
+		expect(q(modal.modalEl, '[data-cb-date]').textContent).toContain(dayLabel(DAY, 'zh'));
 		expect(exprText(modal)).toBe('14.86');
-		expect((q(modal.modalEl, '[data-cb-note]') as HTMLInputElement).value).toBe('午餐');
+		expect(q(modal.modalEl, '[data-cb-note-open]').textContent).toBe('午餐');
 		expect(q(modal.modalEl, '.cb-cell.is-active').getAttribute('data-cb-category')).toBe('餐饮');
 
 		press(modal, 'back', 'back', 'back', 'back', 'back', '2', '0');
@@ -250,8 +270,83 @@ describe('refreshAddModals', () => {
 		setLocale('en');
 		refreshAddModals();
 		expect(q(modal.modalEl, '[data-cb-category="Food"]')).toBeTruthy();
+		expect(q(modal.modalEl, '[data-cb-date]').textContent).toContain(dayLabel(DAY, 'en'));
 		modal.close();
 		expect(() => refreshAddModals()).not.toThrow();
 		expect(modal.contentEl.childNodes).toHaveLength(0);
+	});
+});
+
+describe('AddModal: date sheet', () => {
+	it('date button opens the calendar on the current month with today selected', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		q(modal.modalEl, '[data-cb-date]').click();
+		const sheet = lastSheet();
+		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('请选择时间');
+		expect(q(sheet.contentEl, '.cb-cal-day.is-active').getAttribute('data-cb-day-cell')).toBe(DAY);
+		expect(q(sheet.contentEl, '[data-cb-day-cell="' + DAY + '"]').hasAttribute('disabled')).toBe(false);
+	});
+
+	it('picking a day updates the date button and saves to that day', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		const target = DAY.slice(0, 8) + '01';
+		q(modal.modalEl, '[data-cb-date]').click();
+		q(lastSheet().contentEl, '[data-cb-day-cell="' + target + '"]').click();
+		expect(lastSheet().contentEl.childNodes).toHaveLength(0);
+		expect(q(modal.modalEl, '[data-cb-date]').textContent).toContain(dayLabel(target, 'zh'));
+		press(modal, '5');
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		const path = 'Cashbook/' + LEDGER + '/' + monthOf(target) + '.md';
+		expect(app.vault.files.get(path)).toContain('## ' + target);
+	});
+
+	it('disables future days and navigates months', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		q(modal.modalEl, '[data-cb-date]').click();
+		const sheet = lastSheet();
+		const next = shiftMonth(monthOf(DAY), 1);
+		q(sheet.contentEl, '[data-cb-cal-next]').click();
+		const cells = [...sheet.contentEl.querySelectorAll('[data-cb-day-cell]')];
+		expect(cells.length).toBeGreaterThan(0);
+		expect(cells.every((c) => (c as HTMLButtonElement).disabled)).toBe(true);
+		expect(cells[0].getAttribute('data-cb-day-cell')).toBe(next + '-01');
+		q(sheet.contentEl, '[data-cb-cal-prev]').click();
+		expect(q(sheet.contentEl, '[data-cb-day-cell="' + DAY + '"]')).toBeTruthy();
+	});
+});
+
+describe('AddModal: note sheet', () => {
+	it('note button shows the placeholder, opens the sheet and stores the trimmed note', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		const btn = q(modal.modalEl, '[data-cb-note-open]');
+		expect(btn.textContent).toBe('添加备注');
+		expect(btn.classList.contains('is-placeholder')).toBe(true);
+		setNote(modal, '  午饭  ');
+		expect(lastSheet().contentEl.childNodes).toHaveLength(0);
+		expect(btn.textContent).toBe('午饭');
+		expect(btn.classList.contains('is-placeholder')).toBe(false);
+		press(modal, '5');
+		q(modal.modalEl, '[data-cb-key="confirm"]').click();
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('] 午饭');
+	});
+
+	it('Enter submits the note sheet and reopening prefills the stored note', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		setNote(modal, '咖啡');
+		q(modal.modalEl, '[data-cb-note-open]').click();
+		const sheet = lastSheet();
+		const input = q(sheet.contentEl, '[data-cb-note]') as HTMLInputElement;
+		expect(input.value).toBe('咖啡');
+		input.value = '下午茶';
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		expect(sheet.contentEl.childNodes).toHaveLength(0);
+		expect(q(modal.modalEl, '[data-cb-note-open]').textContent).toBe('下午茶');
 	});
 });
