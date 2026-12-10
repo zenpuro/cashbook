@@ -5,7 +5,6 @@ export const EN: Record<string, string> = {
 	语言: 'Language',
 	跟随系统: 'Follow system',
 	数据根目录: 'Data root folder',
-	'存放记账数据的文件夹（相对于库根目录）': 'Folder holding your bookkeeping data (relative to the vault root)',
 	应用: 'Apply',
 	目录不能为空: 'Folder path cannot be empty',
 	数据目录迁移失败: 'Failed to move the data folder',

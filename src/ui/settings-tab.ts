@@ -100,9 +100,7 @@ export class CashbookSettingTab extends PluginSettingTab {
 		});
 
 		let rootDraft = settings.rootDir;
-		const root = new Setting(el)
-			.setName(t('数据根目录'))
-			.setDesc(t('存放记账数据的文件夹（相对于库根目录）'));
+		const root = new Setting(el).setName(t('数据根目录'));
 		root.addText((text) => {
 			text.inputEl.setAttribute('data-cb-root', '');
 			text

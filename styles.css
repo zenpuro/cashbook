@@ -1836,6 +1836,9 @@ body:not(.is-mobile) .cb-settings [data-cb-section='categories'] {
 	font-size: 14px;
 	font-weight: 500;
 	color: var(--cb-ink);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .cb-settings .setting-item-heading .setting-item-name {
@@ -1902,8 +1905,34 @@ body:not(.is-mobile) .cb-settings [data-cb-section='categories'] {
 	color: var(--cb-danger);
 }
 
+/* Desktop cards can be narrow (host settings window); let the control shrink
+   instead of pushing buttons out of the card. Mobile keeps flex:none rows. */
+body:not(.is-mobile) .cb-settings .setting-item-control {
+	flex: 1;
+	min-width: 0;
+	justify-content: flex-end;
+}
+
+body:not(.is-mobile) .cb-settings .setting-item-control input[type='text'] {
+	flex: 1;
+	min-width: 0;
+	width: auto;
+}
+
+/* Nameless rows (add ledger / add category / kind toggle) have an empty info
+   block; hiding it on desktop gives the controls the full card width. */
+body:not(.is-mobile) .cb-settings .setting-item-info:has(.setting-item-name:empty):has(.setting-item-description:empty) {
+	display: none;
+}
+
 .cb-settings input[data-cb-root] {
 	width: 110px;
+}
+
+body:not(.is-mobile) .cb-settings .setting-item-control input[data-cb-root] {
+	flex: none;
+	width: 110px;
+	min-width: 110px;
 }
 
 .cb-settings input[type='color'] {
