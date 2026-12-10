@@ -54,11 +54,16 @@ export class CashbookView extends ItemView {
 		await this.refresh();
 	}
 
-	/** Obsidian mobile floats .mobile-toolbar over the view bottom; measure it so the tab bar clears it. */
+	/** Obsidian mobile floats .mobile-navbar (and .mobile-toolbar while the
+	 * keyboard is open) over the view bottom; measure the visible ones so the
+	 * tab bar clears them. Hidden bars report a zero rect and must not count. */
 	private syncBottomInset(): void {
-		const toolbar = document.querySelector('.mobile-toolbar');
-		const inset = toolbar ? Math.max(0, window.innerHeight - toolbar.getBoundingClientRect().top) : 0;
-		this.containerEl.style.setProperty('--cb-bottom-inset', inset + 'px');
+		let inset = 0;
+		for (const sel of ['.mobile-navbar', '.mobile-toolbar']) {
+			const rect = document.querySelector(sel)?.getBoundingClientRect();
+			if (rect && rect.height > 0) inset = Math.max(inset, window.innerHeight - rect.top);
+		}
+		this.containerEl.style.setProperty('--cb-bottom-inset', Math.max(0, inset) + 'px');
 	}
 
 	async onClose(): Promise<void> {

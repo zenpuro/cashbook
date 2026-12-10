@@ -287,20 +287,30 @@ describe('CashbookView: shell wiring', () => {
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('43.66');
 	});
 
-	it('lifts the tab bar above the mobile toolbar and re-measures on resize', async () => {
+	it('lifts the tab bar above the mobile navbar and re-measures on resize', async () => {
 		const { host } = makeHost();
-		const toolbar = document.body.createDiv('mobile-toolbar');
-		let top = window.innerHeight - 56;
-		toolbar.getBoundingClientRect = () => ({ top }) as unknown as DOMRect;
+		const navbar = document.body.createDiv('mobile-navbar');
+		let top = window.innerHeight - 84;
+		navbar.getBoundingClientRect = () => ({ top, height: 52 }) as unknown as DOMRect;
 		const view = await makeView(host);
-		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('56px');
+		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('84px');
 
 		top = window.innerHeight - 80;
 		window.dispatchEvent(new Event('resize'));
 		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('80px');
 	});
 
-	it('keeps a zero bottom inset when no mobile toolbar exists', async () => {
+	it('ignores a hidden navbar and takes the deepest visible bar', async () => {
+		const { host } = makeHost();
+		const navbar = document.body.createDiv('mobile-navbar');
+		navbar.getBoundingClientRect = () => ({ top: 0, height: 0 }) as unknown as DOMRect;
+		const toolbar = document.body.createDiv('mobile-toolbar');
+		toolbar.getBoundingClientRect = () => ({ top: window.innerHeight - 40, height: 40 }) as unknown as DOMRect;
+		const view = await makeView(host);
+		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('40px');
+	});
+
+	it('keeps a zero bottom inset when no mobile bar exists', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
 		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('0px');
