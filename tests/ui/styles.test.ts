@@ -48,6 +48,28 @@ describe('mobile category grid', () => {
 	});
 });
 
+describe('desktop category grid', () => {
+	it('keeps a fixed two-row height across a kind switch', () => {
+		Platform.isMobile = false;
+		document.body.removeClass('is-mobile');
+		const { host } = makeHost();
+		const modal = new AddModal(host);
+		modal.open();
+		const grid = q(modal.modalEl, '.cb-grid');
+		const before = getComputedStyle(grid);
+		expect(before.height).toBe('168px');
+		expect(before.maxHeight).toBe('none');
+		expect(before.overflowY).toBe('auto');
+		expect(getComputedStyle(q(grid, '.cb-cell')).height).toBe('68px');
+
+		q(modal.modalEl, '[data-cb-kind="income"]').click();
+		const after = getComputedStyle(grid);
+		expect(after.height).toBe(before.height);
+		expect(after.maxHeight).toBe('none');
+		expect(after.overflowY).toBe('auto');
+	});
+});
+
 describe('mobile settings rows', () => {
 	it('lays every non-heading item out as one row with a visible label', () => {
 		const { host } = makeHost();

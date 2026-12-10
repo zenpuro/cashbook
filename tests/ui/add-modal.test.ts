@@ -43,10 +43,6 @@ function press(modal: AddModal, ...keys: string[]): void {
 	for (const key of keys) q(modal.modalEl, '[data-cb-key="' + key + '"]').click();
 }
 
-function exprText(modal: AddModal): string {
-	return q(modal.modalEl, '[data-cb-expr]').textContent ?? '';
-}
-
 function amountText(modal: AddModal): string {
 	return q(modal.modalEl, '[data-cb-amount]').textContent ?? '';
 }
@@ -101,6 +97,7 @@ describe('AddModal: new entry', () => {
 		expect(q(modal.modalEl, '[data-cb-kind="expense"]').classList.contains('is-active')).toBe(true);
 		expect(q(modal.modalEl, '[data-cb-date]').textContent).toContain(dayLabel(DAY, 'zh'));
 		expect(amountText(modal)).toBe('0.00');
+		expect(modal.modalEl.querySelector('[data-cb-expr]')).toBeNull();
 		const active = q(modal.modalEl, '.cb-cell.is-active');
 		expect(active.getAttribute('data-cb-category')).toBe('餐饮');
 		expect(modal.modalEl.querySelectorAll('[data-cb-category]')).toHaveLength(12);
@@ -110,7 +107,6 @@ describe('AddModal: new entry', () => {
 		const { host, app } = makeHost();
 		const modal = openModal(host);
 		press(modal, '1', '2', '.', '5');
-		expect(exprText(modal)).toBe('12.5');
 		expect(amountText(modal)).toBe('12.50');
 		setNote(modal, '午饭');
 		q(modal.modalEl, '[data-cb-key="confirm"]').click();
@@ -178,9 +174,9 @@ describe('AddModal: new entry', () => {
 		const { host } = makeHost();
 		const modal = openModal(host);
 		press(modal, '1', '2', 'back');
-		expect(exprText(modal)).toBe('1');
+		expect(amountText(modal)).toBe('1.00');
 		press(modal, 'add', 'sub', 'mul', 'div');
-		expect(exprText(modal)).toBe('1÷');
+		expect(amountText(modal)).toBe('1÷');
 		press(modal, '3');
 		expect(amountText(modal)).toBe('0.33');
 	});
@@ -192,7 +188,7 @@ describe('AddModal: edit mode', () => {
 		const txn = await seededTxn(host);
 		const modal = openModal(host, { ...txn });
 		expect(q(modal.modalEl, '[data-cb-date]').textContent).toContain(dayLabel(DAY, 'zh'));
-		expect(exprText(modal)).toBe('14.86');
+		expect(amountText(modal)).toBe('14.86');
 		expect(q(modal.modalEl, '[data-cb-note-open]').textContent).toBe('午餐');
 		expect(q(modal.modalEl, '.cb-cell.is-active').getAttribute('data-cb-category')).toBe('餐饮');
 
@@ -297,31 +293,60 @@ describe('AddModal: desktop entry', () => {
 		expect(confirm.disabled).toBe(true);
 		typeAmount(modal, '12');
 		expect(confirm.disabled).toBe(false);
-		typeAmount(modal, '1+');
+		typeAmount(modal, '.');
 		expect(confirm.disabled).toBe(true);
 		typeAmount(modal, '');
 		expect(confirm.disabled).toBe(true);
 	});
 
-	it('typing an expression enables confirm and saves with the trimmed inline note', async () => {
+	it('strips letters, symbols and extra dots from the typed amount', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		const input = q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement;
+		const cases: Array<[string, string]> = [
+			['abc', ''],
+			['1a2b3', '123'],
+			['12.3.4.5', '12.345'],
+			['-5+3×2', '532'],
+			['￥1,000.5', '1000.5'],
+			['12.5', '12.5'],
+		];
+		for (const [raw, want] of cases) {
+			input.value = raw;
+			input.dispatchEvent(new Event('input'));
+			expect(input.value).toBe(want);
+		}
+	});
+
+	it('typing an amount enables confirm and saves with the trimmed inline note', async () => {
 		const { host, app } = makeHost();
 		const modal = openModal(host);
-		typeAmount(modal, '12.5+0.5');
-		expect((q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement).value).toBe('12.5+0.5');
+		typeAmount(modal, '12.5');
+		expect((q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement).value).toBe('12.5');
 		expect((q(modal.modalEl, '[data-cb-confirm]') as HTMLButtonElement).disabled).toBe(false);
 		typeNote(modal, ' 午饭 ');
 		q(modal.modalEl, '[data-cb-confirm]').click();
 		await flush();
 		const text = app.vault.files.get(PATH) ?? '';
-		expect(text).toMatch(/\[category:: 餐饮\] \[amount:: -13\.00\] 午饭/);
+		expect(text).toMatch(/\[category:: 餐饮\] \[amount:: -12\.50\] 午饭/);
 		expect(modal.contentEl.childNodes).toHaveLength(0);
 		expect(sheets.filter((s) => s.contentEl.querySelector('[data-cb-note]'))).toHaveLength(0);
 	});
 
-	it('keeps confirm disabled for an invalid expression and writes nothing', async () => {
+	it('saves the sanitized amount, not the raw typed text', async () => {
 		const { host, app } = makeHost();
 		const modal = openModal(host);
-		typeAmount(modal, '1+');
+		typeAmount(modal, 'abc12.5xyz');
+		expect((q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement).value).toBe('12.5');
+		q(modal.modalEl, '[data-cb-confirm]').click();
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('[amount:: -12.50]');
+	});
+
+	it('keeps confirm disabled for an invalid amount and writes nothing', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		typeAmount(modal, '.');
 		expect((q(modal.modalEl, '[data-cb-confirm]') as HTMLButtonElement).disabled).toBe(true);
 		await flush();
 		expect(app.vault.files.size).toBe(0);
@@ -404,19 +429,27 @@ describe('AddModal: date sheet', () => {
 		expect(app.vault.files.get(path)).toContain('## ' + target);
 	});
 
-	it('disables future days and navigates months', () => {
+	it('caps navigation at the current month and disables future days', () => {
 		const { host } = makeHost();
 		const modal = openModal(host);
 		q(modal.modalEl, '[data-cb-date]').click();
 		const sheet = lastSheet();
-		const next = shiftMonth(monthOf(DAY), 1);
-		q(sheet.contentEl, '[data-cb-cal-next]').click();
-		const cells = [...sheet.contentEl.querySelectorAll('[data-cb-day-cell]')];
-		expect(cells.length).toBeGreaterThan(0);
-		expect(cells.every((c) => (c as HTMLButtonElement).disabled)).toBe(true);
-		expect(cells[0].getAttribute('data-cb-day-cell')).toBe(next + '-01');
+		const next = q(sheet.contentEl, '[data-cb-cal-next]') as HTMLButtonElement;
+		expect(next.disabled).toBe(true);
+		const future = [...sheet.contentEl.querySelectorAll('[data-cb-day-cell]')].filter(
+			(c) => (c.getAttribute('data-cb-day-cell') ?? '') > DAY,
+		);
+		expect(future.every((c) => (c as HTMLButtonElement).disabled)).toBe(true);
+
 		q(sheet.contentEl, '[data-cb-cal-prev]').click();
+		expect(next.disabled).toBe(false);
+		const cells = [...sheet.contentEl.querySelectorAll('[data-cb-day-cell]')];
+		expect(cells.every((c) => !(c as HTMLButtonElement).disabled)).toBe(true);
+		expect(cells[0].getAttribute('data-cb-day-cell')).toBe(shiftMonth(monthOf(DAY), -1) + '-01');
+
+		next.click();
 		expect(q(sheet.contentEl, '[data-cb-day-cell="' + DAY + '"]')).toBeTruthy();
+		expect(next.disabled).toBe(true);
 	});
 });
 

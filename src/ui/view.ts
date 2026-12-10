@@ -4,7 +4,7 @@ import { monthLabel, monthOf, todayStr } from '../dates';
 import { getLocale, t } from '../i18n';
 import type { Kind, LocatedTxn } from '../model';
 import { renderDetailPage } from './detail-page';
-import { MonthPickerSheet } from './sheet';
+import { DayPickerSheet, MonthPickerSheet } from './sheet';
 import { renderStatsPage } from './stats-page';
 
 export const VIEW_TYPE_CASHBOOK = 'cashbook-view';
@@ -109,35 +109,28 @@ export class CashbookView extends ItemView {
 		ledgerEl.addEventListener('change', () => {
 			void this.switchLedger(ledgerEl.value);
 		});
-		if (Platform.isMobile) {
-			const label = top.createEl('button', {
-				cls: 'cb-month-label',
-				attr: { 'data-cb-month': '', 'data-cb-month-pick': '', 'aria-label': t('选择月份'), type: 'button' },
-			});
-			label.createSpan({ cls: 'cb-month-text', text: monthLabel(this.month, getLocale()) });
-			setIcon(label.createSpan('cb-month-chev'), 'chevron-down');
-			label.addEventListener('click', () => {
+		const label = top.createEl('button', {
+			cls: 'cb-month-label',
+			attr: { 'data-cb-month': '', 'data-cb-month-pick': '', 'aria-label': t('选择月份'), type: 'button' },
+		});
+		label.createSpan({ cls: 'cb-month-text', text: monthLabel(this.month, getLocale()) });
+		setIcon(label.createSpan('cb-month-chev'), 'chevron-down');
+		label.addEventListener('click', () => {
+			if (Platform.isMobile) {
 				new MonthPickerSheet(this.host.app, this.month, (month) => {
 					this.month = month;
 					void this.refresh();
 				}).open();
-			});
-		} else {
-			const max = monthOf(todayStr());
-			const input = top.createEl('input', {
-				cls: 'cb-month-select',
-				type: 'month',
-				value: this.month,
-				attr: { 'data-cb-month-select': '', min: '2000-01', max, 'aria-label': t('选择月份') },
-			});
-			input.addEventListener('change', () => {
-				// The change payload is external input; typed values can bypass min/max.
-				const value = input.value;
-				if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value < '2000-01' || value > max) return;
-				this.month = value;
-				void this.refresh();
-			});
-		}
+			} else {
+				// The calendar opens on the view month; today marks the cell when it falls inside.
+				const today = todayStr();
+				const day = monthOf(today) === this.month ? today : this.month + '-01';
+				new DayPickerSheet(this.host.app, day, (picked) => {
+					this.month = monthOf(picked);
+					void this.refresh();
+				}).open();
+			}
+		});
 		const gear = top.createEl('button', {
 			cls: 'cb-gear',
 			attr: { 'data-cb-settings': '', 'aria-label': t('设置'), type: 'button' },

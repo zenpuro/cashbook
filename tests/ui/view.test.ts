@@ -3,7 +3,7 @@ import type { WorkspaceLeaf } from 'obsidian';
 import { Modal as MockModal, Platform, WorkspaceLeaf as MockLeaf } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
 import { CashbookStore } from '../../src/data/store';
-import { monthLabel, monthOf, todayStr } from '../../src/dates';
+import { monthLabel, monthOf, shiftMonth, todayStr } from '../../src/dates';
 import { cents, type Txn } from '../../src/model';
 import { CashbookView, VIEW_TYPE_CASHBOOK } from '../../src/ui/view';
 import { flush, LEDGER, makeHost, q } from './helpers';
@@ -65,7 +65,7 @@ describe('CashbookView: stats home', () => {
 		expect(q(view.containerEl, '[data-cb-total="income"]').textContent).toBe('0.02');
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('33.66');
 		expect(q(view.containerEl, '[data-cb-total="balance"]').textContent).toBe('-33.64');
-		expect((q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement).value).toBe(MONTH);
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(MONTH, 'zh'));
 		expect(q(view.containerEl, '[data-cb-tab="stats"]').classList.contains('is-active')).toBe(true);
 	});
 
@@ -399,59 +399,64 @@ describe('CashbookView: shell wiring', () => {
 	});
 });
 
-describe('CashbookView: desktop month input', () => {
-	const YEAR = Number(MONTH.slice(0, 4));
-
-	it('renders a native month input capped at the current month', async () => {
+describe('CashbookView: desktop month calendar', () => {
+	it('renders the month label button, not a native month input', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
-		const input = q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement;
-		expect(input.type).toBe('month');
-		expect(input.min).toBe('2000-01');
-		expect(input.max).toBe(MONTH);
-		expect(input.value).toBe(MONTH);
-		expect(view.containerEl.querySelector('[data-cb-month-pick]')).toBeNull();
+		const label = q(view.containerEl, '[data-cb-month]');
+		expect(label.tagName).toBe('BUTTON');
+		expect(label.hasAttribute('data-cb-month-pick')).toBe(true);
+		expect(label.textContent).toContain(monthLabel(MONTH, 'zh'));
+		expect(view.containerEl.querySelector('[data-cb-month-select]')).toBeNull();
+		expect(view.containerEl.querySelector('input[type="month"]')).toBeNull();
 	});
 
-	it('change sets the month and reloads via store.getMonth', async () => {
+	it('opens the calendar on the view month with today highlighted and next capped', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		const sheet = lastSheet();
+		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('请选择时间');
+		expect(q(sheet.contentEl, '.cb-cal-title').textContent).toBe(monthLabel(MONTH, 'zh'));
+		expect(q(sheet.contentEl, '.cb-cal-day.is-active').getAttribute('data-cb-day-cell')).toBe(DAY);
+		expect((q(sheet.contentEl, '[data-cb-cal-next]') as HTMLButtonElement).disabled).toBe(true);
+		expect(sheet.contentEl.querySelector('[data-cb-picker-year-col]')).toBeNull();
+	});
+
+	it('picking a day in a past month sets the view month and reloads', async () => {
 		const { host, store } = makeHost();
-		const target = YEAR - 1 + '-03';
+		const target = shiftMonth(MONTH, -1);
 		await store.addTxn(LEDGER, txn({ day: target + '-15', amount: cents(-700), note: '' }));
 		const view = await makeView(host);
 		const getMonth = vi.spyOn(store, 'getMonth');
 
-		const input = q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement;
-		input.value = target;
-		input.dispatchEvent(new Event('change'));
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		const sheet = lastSheet();
+		q(sheet.contentEl, '[data-cb-cal-prev]').click();
+		q(sheet.contentEl, '[data-cb-day-cell="' + target + '-15"]').click();
 		await flush();
 		expect(getMonth).toHaveBeenCalledWith(LEDGER, target);
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('7.00');
-		expect((q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement).value).toBe(target);
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(target, 'zh'));
+		expect(sheet.contentEl.childNodes).toHaveLength(0);
+
+		// Reopening shows the view month, not today's month.
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		expect(q(lastSheet().contentEl, '.cb-cal-title').textContent).toBe(monthLabel(target, 'zh'));
+		expect(q(lastSheet().contentEl, '.cb-cal-day.is-active').getAttribute('data-cb-day-cell')).toBe(target + '-01');
 	});
 
-	it('ignores change values outside the 2000-01..current-month range', async () => {
-		const { host, store } = makeHost();
-		const view = await makeView(host);
-		const getMonth = vi.spyOn(store, 'getMonth');
-		getMonth.mockClear();
-		const input = q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement;
-
-		for (const value of [YEAR + 1 + '-01', '1999-12', '']) {
-			input.value = value;
-			input.dispatchEvent(new Event('change'));
-			await flush();
-		}
-		expect(getMonth).not.toHaveBeenCalled();
-	});
-
-	it('caps the input at the current month mid-year', async () => {
+	it('caps the calendar at the current month mid-year', async () => {
 		vi.useFakeTimers({ now: new Date('2026-05-15T12:00:00') });
 		try {
 			const { host } = makeHost();
 			const view = await makeView(host);
-			const input = q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement;
-			expect(input.max).toBe('2026-05');
-			expect(input.value).toBe('2026-05');
+			expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel('2026-05', 'zh'));
+			q(view.containerEl, '[data-cb-month-pick]').click();
+			const sheet = lastSheet();
+			expect((q(sheet.contentEl, '[data-cb-cal-next]') as HTMLButtonElement).disabled).toBe(true);
+			expect((q(sheet.contentEl, '[data-cb-day-cell="2026-05-16"]') as HTMLButtonElement).disabled).toBe(true);
+			expect((q(sheet.contentEl, '[data-cb-day-cell="2026-05-15"]') as HTMLButtonElement).disabled).toBe(false);
 		} finally {
 			vi.useRealTimers();
 		}

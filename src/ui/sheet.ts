@@ -34,7 +34,7 @@ export class SheetModal extends Modal {
 
 const WHEEL_ITEM = 44;
 
-/** Year range shared by the mobile wheel and the desktop month select. */
+/** Year range for the mobile month wheel. */
 export function pickerYears(): number[] {
 	const years: number[] = [];
 	for (let y = 2000; y <= new Date().getFullYear(); y++) years.push(y);
@@ -181,6 +181,8 @@ export class DayPickerSheet extends SheetModal {
 			title.textContent = monthLabel(shown, getLocale());
 			prev.setAttribute('aria-label', shiftMonth(shown, -1));
 			next.setAttribute('aria-label', shiftMonth(shown, 1));
+			// No paging into future months; every day there would be disabled anyway.
+			next.disabled = shown >= monthOf(today);
 			grid.empty();
 			for (const w of weekdayHeader(getLocale())) grid.createDiv({ cls: 'cb-cal-week', text: w });
 			const y = Number(shown.slice(0, 4));

@@ -13,6 +13,13 @@ export type AddPrefill = Partial<Txn> & { kind?: Kind; loc?: TxnLocation };
 const OP_SYMBOL: Record<string, string> = { add: '+', sub: '−', mul: '×', div: '÷' };
 const OP_TAIL = /[+\-−×÷]$/;
 
+/** Desktop input boundary: keep digits and at most one decimal point. */
+function sanitizeAmount(value: string): string {
+	const cleaned = value.replace(/[^\d.]/g, '');
+	const dot = cleaned.indexOf('.');
+	return dot < 0 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
+}
+
 /** Keypad reducer over the expression string; guards keep every operand parseable. */
 export function pressKey(expr: string, key: string): string {
 	if (/^[0-9]$/.test(key)) {
@@ -125,12 +132,10 @@ export class AddModal extends SheetModal {
 		});
 
 		const amountBox = contentEl.createDiv('cb-amount-box');
-		const exprEl = mobile ? amountBox.createDiv({ cls: 'cb-expr', attr: { 'data-cb-expr': '' } }) : null;
 		const amountEl = mobile ? amountBox.createDiv({ cls: 'cb-amount', attr: { 'data-cb-amount': '' } }) : null;
 		let confirmBtn: HTMLButtonElement;
 		const refreshAmount = (): void => {
 			const value = evaluateExpression(expr);
-			if (exprEl) exprEl.textContent = expr;
 			if (amountEl) {
 				amountEl.textContent = value !== null ? formatAmount(value) : expr === '' ? '0.00' : expr;
 				amountEl.toggleClass('cb-expense', kind === 'expense');
@@ -147,7 +152,9 @@ export class AddModal extends SheetModal {
 				attr: { 'data-cb-amount-input': '', inputmode: 'decimal', 'aria-label': t('请输入有效金额') },
 			});
 			input.addEventListener('input', () => {
-				expr = input.value;
+				const clean = sanitizeAmount(input.value);
+				if (input.value !== clean) input.value = clean;
+				expr = clean;
 				refreshAmount();
 				disarm();
 			});
