@@ -44,6 +44,7 @@ async function makeView(host: CashbookHost): Promise<CashbookView> {
 }
 
 afterEach(() => {
+	vi.useRealTimers();
 	Platform.isMobile = false;
 	document.body.innerHTML = '';
 	sheets.length = 0;
@@ -64,7 +65,7 @@ describe('CashbookView: stats home', () => {
 		expect(q(view.containerEl, '[data-cb-total="income"]').textContent).toBe('0.02');
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('33.66');
 		expect(q(view.containerEl, '[data-cb-total="balance"]').textContent).toBe('-33.64');
-		expect((q(view.containerEl, '[data-cb-month-select]') as HTMLSelectElement).value).toBe(MONTH);
+		expect((q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement).value).toBe(MONTH);
 		expect(q(view.containerEl, '[data-cb-tab="stats"]').classList.contains('is-active')).toBe(true);
 	});
 
@@ -398,23 +399,18 @@ describe('CashbookView: shell wiring', () => {
 	});
 });
 
-describe('CashbookView: desktop month select', () => {
+describe('CashbookView: desktop month input', () => {
 	const YEAR = Number(MONTH.slice(0, 4));
 
-	it('renders a native select with YYYY-MM options grouped by year', async () => {
+	it('renders a native month input capped at the current month', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
-		const select = q(view.containerEl, '[data-cb-month-select]') as HTMLSelectElement;
-		expect(select.value).toBe(MONTH);
+		const input = q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement;
+		expect(input.type).toBe('month');
+		expect(input.min).toBe('2000-01');
+		expect(input.max).toBe(MONTH);
+		expect(input.value).toBe(MONTH);
 		expect(view.containerEl.querySelector('[data-cb-month-pick]')).toBeNull();
-		const groups = [...select.querySelectorAll('optgroup')];
-		expect(groups[0].label).toBe('2000年');
-		expect(groups.at(-1)?.label).toBe(YEAR + 1 + '年');
-		const thisYear = groups.find((g) => g.label === YEAR + '年');
-		expect([...(thisYear?.querySelectorAll('option') ?? [])].map((o) => o.value)).toEqual(
-			Array.from({ length: 12 }, (_, i) => YEAR + '-' + String(i + 1).padStart(2, '0')),
-		);
-		expect(select.querySelector('option[value="' + MONTH + '"]')?.textContent).toBe(Number(MONTH.slice(5, 7)) + '月');
 	});
 
 	it('change sets the month and reloads via store.getMonth', async () => {
@@ -424,13 +420,41 @@ describe('CashbookView: desktop month select', () => {
 		const view = await makeView(host);
 		const getMonth = vi.spyOn(store, 'getMonth');
 
-		const select = q(view.containerEl, '[data-cb-month-select]') as HTMLSelectElement;
-		select.value = target;
-		select.dispatchEvent(new Event('change'));
+		const input = q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement;
+		input.value = target;
+		input.dispatchEvent(new Event('change'));
 		await flush();
 		expect(getMonth).toHaveBeenCalledWith(LEDGER, target);
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('7.00');
-		expect((q(view.containerEl, '[data-cb-month-select]') as HTMLSelectElement).value).toBe(target);
+		expect((q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement).value).toBe(target);
+	});
+
+	it('ignores change values outside the 2000-01..current-month range', async () => {
+		const { host, store } = makeHost();
+		const view = await makeView(host);
+		const getMonth = vi.spyOn(store, 'getMonth');
+		getMonth.mockClear();
+		const input = q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement;
+
+		for (const value of [YEAR + 1 + '-01', '1999-12', '']) {
+			input.value = value;
+			input.dispatchEvent(new Event('change'));
+			await flush();
+		}
+		expect(getMonth).not.toHaveBeenCalled();
+	});
+
+	it('caps the input at the current month mid-year', async () => {
+		vi.useFakeTimers({ now: new Date('2026-05-15T12:00:00') });
+		try {
+			const { host } = makeHost();
+			const view = await makeView(host);
+			const input = q(view.containerEl, '[data-cb-month-select]') as HTMLInputElement;
+			expect(input.max).toBe('2026-05');
+			expect(input.value).toBe('2026-05');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 
@@ -457,9 +481,59 @@ describe('CashbookView: month picker sheet', () => {
 		expect(monthCol.scrollTop).toBe((MONTH_NUM - 1) * 44);
 		expect(q(yearCol, '.cb-wheel-item.is-active').textContent).toBe(YEAR + '年');
 		expect(q(monthCol, '.cb-wheel-item.is-active').getAttribute('data-cb-picker-month')).toBe(String(MONTH_NUM));
-		expect([...monthCol.querySelectorAll('[data-cb-picker-month]')].map((c) => c.textContent)).toEqual([
-			'1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月',
-		]);
+		expect(yearCol.querySelector('[data-cb-picker-year="2000"]')).toBeTruthy();
+		expect(yearCol.querySelector('[data-cb-picker-year="' + (YEAR + 1) + '"]')).toBeNull();
+		expect([...monthCol.querySelectorAll('[data-cb-picker-month]')].map((c) => c.textContent)).toEqual(
+			Array.from({ length: MONTH_NUM }, (_, i) => i + 1 + '月'),
+		);
+	});
+
+	it('rebuilds the month column on year scroll and clamps the selection', async () => {
+		// A mid-year "today" so truncation actually happens whatever the real date is.
+		vi.useFakeTimers({ now: new Date('2026-05-15T12:00:00') });
+		const { host } = makeHost();
+		const view = await makeView(host);
+		q(view.containerEl, '[data-cb-month-pick]').click();
+		const sheet = lastSheet();
+		const yearCol = q(sheet.contentEl, '[data-cb-picker-year-col]');
+		const monthCol = q(sheet.contentEl, '[data-cb-picker-month-col]');
+		expect(monthCol.querySelectorAll('[data-cb-picker-month]')).toHaveLength(5);
+
+		yearCol.scrollTop = (2025 - 2000) * 44;
+		yearCol.dispatchEvent(new Event('scroll'));
+		expect(monthCol.querySelectorAll('[data-cb-picker-month]')).toHaveLength(12);
+
+		monthCol.scrollTop = 11 * 44;
+		monthCol.dispatchEvent(new Event('scroll'));
+		yearCol.scrollTop = (2026 - 2000) * 44;
+		yearCol.dispatchEvent(new Event('scroll'));
+		expect(monthCol.querySelectorAll('[data-cb-picker-month]')).toHaveLength(5);
+		expect(monthCol.scrollTop).toBe(4 * 44);
+		expect(q(monthCol, '.cb-wheel-item.is-active').getAttribute('data-cb-picker-month')).toBe('5');
+
+		vi.useRealTimers();
+		q(sheet.contentEl, '[data-cb-picker-confirm]').click();
+		await flush();
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel('2026-05', 'zh'));
+	});
+
+	it('clicking a year item rebuilds the month column without future months', async () => {
+		vi.useFakeTimers({ now: new Date('2026-05-15T12:00:00') });
+		try {
+			const { host } = makeHost();
+			const view = await makeView(host);
+			q(view.containerEl, '[data-cb-month-pick]').click();
+			const sheet = lastSheet();
+			const monthCol = q(sheet.contentEl, '[data-cb-picker-month-col]');
+
+			q(sheet.contentEl, '[data-cb-picker-year="2025"]').click();
+			expect(monthCol.querySelectorAll('[data-cb-picker-month]')).toHaveLength(12);
+			q(sheet.contentEl, '[data-cb-picker-year="2026"]').click();
+			expect(monthCol.querySelectorAll('[data-cb-picker-month]')).toHaveLength(5);
+			expect(monthCol.querySelector('[data-cb-picker-month="6"]')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('confirm reads both wheel positions, reloads via store.getMonth and closes', async () => {
@@ -488,16 +562,18 @@ describe('CashbookView: month picker sheet', () => {
 
 		q(view.containerEl, '[data-cb-month-pick]').click();
 		const sheet = lastSheet();
+		// A past year always offers all 12 months, whatever today's month is.
+		q(sheet.contentEl, '[data-cb-picker-year="' + (YEAR - 1) + '"]').click();
 		q(sheet.contentEl, '[data-cb-picker-month="3"]').click();
 		const monthCol = q(sheet.contentEl, '[data-cb-picker-month-col]');
 		expect(monthCol.scrollTop).toBe(2 * 44);
 		expect(q(monthCol, '.cb-wheel-item.is-active').getAttribute('data-cb-picker-month')).toBe('3');
 		q(sheet.contentEl, '[data-cb-picker-confirm]').click();
 		await flush();
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(YEAR + '-03', 'zh'));
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(YEAR - 1 + '-03', 'zh'));
 	});
 
-	it('clamps out-of-range wheel positions to the last year and December', async () => {
+	it('clamps out-of-range wheel positions to the current year and month', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
 
@@ -507,8 +583,7 @@ describe('CashbookView: month picker sheet', () => {
 		q(sheet.contentEl, '[data-cb-picker-month-col]').scrollTop = 999999;
 		q(sheet.contentEl, '[data-cb-picker-confirm]').click();
 		await flush();
-		const last = new Date().getFullYear() + 1 + '-12';
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(last, 'zh'));
+		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(MONTH, 'zh'));
 	});
 
 	it('cancel and the close button dismiss without changing the month', async () => {

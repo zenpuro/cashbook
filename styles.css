@@ -615,6 +615,7 @@
 
 .cb-expr {
 	min-height: 18px;
+	line-height: 18px;
 	font-size: var(--font-ui-small);
 	color: var(--text-muted);
 	font-variant-numeric: tabular-nums;
@@ -628,12 +629,29 @@
 	overflow-wrap: anywhere;
 }
 
-.cb-amount-input {
+/* The desktop input IS the amount display; .cb-modal prefix outranks the
+   host's input[type='text'] chrome. */
+.cb-modal .cb-amount-input {
 	display: block;
 	width: 100%;
 	min-height: 44px;
-	font-size: 17px;
+	padding: 0;
+	border: none;
+	box-shadow: none;
+	background: transparent;
+	font-size: 32px;
+	font-weight: var(--font-bold);
 	font-variant-numeric: tabular-nums;
+	color: var(--cb-expense, #f2994a);
+}
+
+.cb-modal.cb-modal-income .cb-amount-input {
+	color: var(--cb-income, #3eaf6e);
+}
+
+.cb-modal .cb-amount-input:focus {
+	border: none;
+	box-shadow: none;
 }
 
 .cb-grid {
@@ -648,6 +666,12 @@
 
 .is-mobile .cb-grid {
 	grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+	/* Fixed two rows (2*68 cell + 8 gap + 24 padding) so a kind switch never
+	   changes the modal height; overflow scrolls, fewer cells leave space. */
+	box-sizing: border-box;
+	grid-auto-rows: 68px;
+	height: 168px;
+	max-height: none;
 }
 
 .cb-cell {
@@ -732,11 +756,29 @@
 	margin: 0 16px 12px;
 }
 
-.cb-note-input {
+.cb-sheet .cb-note-input {
 	display: block;
 	width: calc(100% - 32px);
-	min-height: 44px;
-	margin: 12px 16px 0;
+	min-height: 88px;
+	margin: 16px 16px 0;
+	padding: 0 12px;
+	border: none;
+	box-shadow: none;
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+	font-size: 15px;
+}
+
+.cb-sheet .cb-note-input:focus {
+	border: none;
+	box-shadow: none;
+}
+
+.cb-note-count {
+	margin: 8px 16px 0;
+	font-size: 12px;
+	color: var(--text-faint);
+	font-variant-numeric: tabular-nums;
 }
 
 .cb-delete {
@@ -793,7 +835,9 @@
 	background: var(--background-secondary);
 }
 
-.cb-key-confirm {
+/* .cb-modal / .cb-sheet prefixes outrank Obsidian mobile's
+   button:not(.clickable-icon) background on the solid CTAs. */
+.cb-modal .cb-key-confirm {
 	grid-column: 1 / -1;
 	min-height: 52px;
 	border: none;
@@ -806,11 +850,19 @@
 	cursor: pointer;
 }
 
-.cb-key-confirm:disabled {
-	opacity: 0.6;
+.cb-modal .cb-key-confirm:disabled,
+.cb-modal .cb-confirm:disabled {
+	background: color-mix(in srgb, var(--cb-expense, #f2994a) 25%, transparent);
+	color: var(--text-muted);
+	cursor: default;
 }
 
-.cb-confirm {
+.cb-modal.cb-modal-income .cb-key-confirm:disabled,
+.cb-modal.cb-modal-income .cb-confirm:disabled {
+	background: color-mix(in srgb, var(--cb-income, #3eaf6e) 25%, transparent);
+}
+
+.cb-modal .cb-confirm {
 	display: block;
 	width: calc(100% - 32px);
 	min-height: 44px;
@@ -822,10 +874,6 @@
 	color: var(--text-on-accent);
 	font-weight: var(--font-semibold);
 	cursor: pointer;
-}
-
-.cb-confirm:disabled {
-	opacity: 0.6;
 }
 
 /* Icon picker (settings modal) */
@@ -884,6 +932,12 @@
 	color: var(--text-normal);
 }
 
+.cb-sheet-note .cb-sheet-head {
+	justify-content: center;
+	/* Symmetric clearance keeps the centered title clear of the host close button. */
+	padding: 12px 64px 0;
+}
+
 .cb-sheet-actions {
 	display: flex;
 	gap: 12px;
@@ -902,10 +956,16 @@
 	cursor: pointer;
 }
 
-.cb-sheet-btn-cta {
+.cb-sheet .cb-sheet-btn-cta {
 	background: var(--interactive-accent);
 	color: var(--text-on-accent);
 	font-weight: var(--font-semibold);
+}
+
+.cb-sheet .cb-sheet-btn-cta:disabled {
+	background: color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+	color: var(--text-muted);
+	cursor: default;
 }
 
 /* Month wheel: 44px items, 88px spacers, center band marks the selection */
@@ -1054,6 +1114,22 @@
 	background: transparent;
 }
 
+/* Only the center band marks the selection; outranks the host's
+   button:not(.clickable-icon) background so items stay pill-free. */
+.is-mobile .cb-wheel-item {
+	background: transparent;
+}
+
+.is-mobile .cb-cell {
+	box-sizing: border-box;
+	height: 68px;
+	min-height: 0;
+}
+
+.is-mobile .cb-cell-label {
+	line-height: 16px;
+}
+
 .is-mobile .cb-kind-btn[data-cb-kind='expense'].is-active {
 	background: var(--cb-expense, #f2994a);
 	color: var(--text-on-accent);
@@ -1066,4 +1142,40 @@
 
 .is-mobile .cb-cell-icon {
 	background: transparent;
+}
+
+/* Mobile settings: one line per item (label left, control right), matching
+   desktop; Obsidian's mobile sheet otherwise stacks them into two rows. */
+
+.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) {
+	flex-direction: row;
+	align-items: center;
+}
+
+.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) .setting-item-info {
+	flex: 1;
+	min-width: 0;
+}
+
+.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) .setting-item-control {
+	flex: none;
+	/* Obsidian mobile gives the control a full-width basis, which would
+	   squeeze the label to zero; size it to its content instead. */
+	width: auto;
+}
+
+.is-mobile [data-cb-section] .setting-item input[type='text'] {
+	width: 120px;
+	min-height: 44px;
+}
+
+.is-mobile [data-cb-section] .setting-item-control button {
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0 10px;
+}
+
+.is-mobile [data-cb-section] .setting-item-control select {
+	min-height: 44px;
+	max-width: 140px;
 }

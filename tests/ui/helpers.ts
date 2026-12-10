@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { vi } from 'vitest';
 import type { App } from 'obsidian';
 import { App as MockApp } from '../mocks/obsidian';
@@ -37,4 +39,14 @@ export function q(root: ParentNode, selector: string): HTMLElement {
 	const el = root.querySelector<HTMLElement>(selector);
 	if (!el) throw new Error('Missing element: ' + selector);
 	return el;
+}
+
+/** Inject the shipped styles.css so computed-style assertions test the real CSS. */
+export function loadStyles(): void {
+	if (document.getElementById('cb-styles')) return;
+	// jsdom has no Obsidian CSS loader; parse the shipped styles.css (a trusted
+	// local fixture, never user input) in an inert document and adopt the node.
+	const css = readFileSync(path.resolve(process.cwd(), 'styles.css'), 'utf8');
+	const parsed = new DOMParser().parseFromString('<style id="cb-styles">' + css + '</style>', 'text/html');
+	document.head.appendChild(parsed.head.firstChild as Node);
 }

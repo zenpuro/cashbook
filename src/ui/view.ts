@@ -1,10 +1,10 @@
 import { ItemView, Notice, Platform, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
 import type { CashbookHost } from '../contracts';
-import { monthLabel, monthName, monthOf, todayStr } from '../dates';
+import { monthLabel, monthOf, todayStr } from '../dates';
 import { getLocale, t } from '../i18n';
 import type { Kind, LocatedTxn } from '../model';
 import { renderDetailPage } from './detail-page';
-import { MonthPickerSheet, pickerYears } from './sheet';
+import { MonthPickerSheet } from './sheet';
 import { renderStatsPage } from './stats-page';
 
 export const VIEW_TYPE_CASHBOOK = 'cashbook-view';
@@ -123,20 +123,18 @@ export class CashbookView extends ItemView {
 				}).open();
 			});
 		} else {
-			const locale = getLocale();
-			const select = top.createEl('select', {
+			const max = monthOf(todayStr());
+			const input = top.createEl('input', {
 				cls: 'cb-month-select',
-				attr: { 'data-cb-month-select': '', 'aria-label': t('选择月份') },
+				type: 'month',
+				value: this.month,
+				attr: { 'data-cb-month-select': '', min: '2000-01', max, 'aria-label': t('选择月份') },
 			});
-			for (const y of pickerYears()) {
-				const group = select.createEl('optgroup', { attr: { label: locale === 'zh' ? y + '年' : String(y) } });
-				for (let m = 1; m <= 12; m++) {
-					group.createEl('option', { value: y + '-' + String(m).padStart(2, '0'), text: monthName(m, locale) });
-				}
-			}
-			select.value = this.month;
-			select.addEventListener('change', () => {
-				this.month = select.value;
+			input.addEventListener('change', () => {
+				// The change payload is external input; typed values can bypass min/max.
+				const value = input.value;
+				if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value < '2000-01' || value > max) return;
+				this.month = value;
 				void this.refresh();
 			});
 		}

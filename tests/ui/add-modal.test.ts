@@ -33,7 +33,9 @@ function openModal(host: CashbookHost, prefill?: AddPrefill): AddModal {
 function setNote(modal: AddModal, value: string): void {
 	q(modal.modalEl, '[data-cb-note-open]').click();
 	const sheet = lastSheet();
-	(q(sheet.contentEl, '[data-cb-note]') as HTMLInputElement).value = value;
+	const input = q(sheet.contentEl, '[data-cb-note]') as HTMLInputElement;
+	input.value = value;
+	input.dispatchEvent(new Event('input'));
 	q(sheet.contentEl, '[data-cb-note-confirm]').click();
 }
 
@@ -142,26 +144,24 @@ describe('AddModal: new entry', () => {
 		expect(app.vault.files.get(PATH)).toContain('[category:: 工资] [amount:: 8000.00]');
 	});
 
-	it('rejects empty, zero and incomplete amounts with a notice and stays open', async () => {
-		const { host, app } = makeHost();
+	it('keeps confirm disabled until a valid amount is entered', () => {
+		const { host } = makeHost();
 		const modal = openModal(host);
-		q(modal.modalEl, '[data-cb-key="confirm"]').click();
-		await flush();
-		expect(Notice.shown.at(-1)?.message).toBe('请输入有效金额');
-		expect(app.vault.files.size).toBe(0);
-		expect(modal.contentEl.childNodes.length).toBeGreaterThan(0);
+		const confirm = q(modal.modalEl, '[data-cb-key="confirm"]') as HTMLButtonElement;
+		expect(confirm.disabled).toBe(true);
 
 		press(modal, '0');
-		q(modal.modalEl, '[data-cb-key="confirm"]').click();
-		await flush();
-		expect(Notice.shown.at(-1)?.message).toBe('请输入有效金额');
+		expect(confirm.disabled).toBe(true);
 
 		press(modal, 'back', '1', 'add');
 		expect(amountText(modal)).toBe('1+');
-		q(modal.modalEl, '[data-cb-key="confirm"]').click();
-		await flush();
-		expect(Notice.shown.at(-1)?.message).toBe('请输入有效金额');
-		expect(app.vault.files.size).toBe(0);
+		expect(confirm.disabled).toBe(true);
+
+		press(modal, '2');
+		expect(confirm.disabled).toBe(false);
+
+		press(modal, 'back', 'back', 'back');
+		expect(confirm.disabled).toBe(true);
 	});
 
 	it('rejects an invalid date', async () => {
@@ -271,7 +271,7 @@ describe('AddModal: desktop entry', () => {
 		input.dispatchEvent(new Event('input'));
 	}
 
-	it('renders an amount input, an inline note input and a plain confirm, without keypad or note sheet', () => {
+	it('renders the amount input as the display, an inline note input and a plain confirm', () => {
 		const { host } = makeHost();
 		const modal = openModal(host);
 		expect(q(modal.modalEl, '[data-cb-amount-input]').getAttribute('inputmode')).toBe('decimal');
@@ -279,14 +279,36 @@ describe('AddModal: desktop entry', () => {
 		expect(q(modal.modalEl, '[data-cb-confirm]').textContent).toBe('确定');
 		expect(modal.modalEl.querySelector('[data-cb-key]')).toBeNull();
 		expect(modal.modalEl.querySelector('[data-cb-note-open]')).toBeNull();
-		expect(amountText(modal)).toBe('0.00');
+		expect(modal.modalEl.querySelector('[data-cb-amount]')).toBeNull();
+		expect(modal.modalEl.querySelector('[data-cb-expr]')).toBeNull();
 	});
 
-	it('typing an expression updates the display and confirm saves with the trimmed inline note', async () => {
+	it('autofocuses the amount input on open', async () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		await flush();
+		expect(document.activeElement).toBe(q(modal.modalEl, '[data-cb-amount-input]'));
+	});
+
+	it('confirm goes disabled -> enabled -> disabled with the typed amount', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		const confirm = q(modal.modalEl, '[data-cb-confirm]') as HTMLButtonElement;
+		expect(confirm.disabled).toBe(true);
+		typeAmount(modal, '12');
+		expect(confirm.disabled).toBe(false);
+		typeAmount(modal, '1+');
+		expect(confirm.disabled).toBe(true);
+		typeAmount(modal, '');
+		expect(confirm.disabled).toBe(true);
+	});
+
+	it('typing an expression enables confirm and saves with the trimmed inline note', async () => {
 		const { host, app } = makeHost();
 		const modal = openModal(host);
 		typeAmount(modal, '12.5+0.5');
-		expect(amountText(modal)).toBe('13.00');
+		expect((q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement).value).toBe('12.5+0.5');
+		expect((q(modal.modalEl, '[data-cb-confirm]') as HTMLButtonElement).disabled).toBe(false);
 		typeNote(modal, ' 午饭 ');
 		q(modal.modalEl, '[data-cb-confirm]').click();
 		await flush();
@@ -296,14 +318,12 @@ describe('AddModal: desktop entry', () => {
 		expect(sheets.filter((s) => s.contentEl.querySelector('[data-cb-note]'))).toHaveLength(0);
 	});
 
-	it('rejects an invalid expression with a notice and stays open', async () => {
+	it('keeps confirm disabled for an invalid expression and writes nothing', async () => {
 		const { host, app } = makeHost();
 		const modal = openModal(host);
 		typeAmount(modal, '1+');
-		expect(amountText(modal)).toBe('1+');
-		q(modal.modalEl, '[data-cb-confirm]').click();
+		expect((q(modal.modalEl, '[data-cb-confirm]') as HTMLButtonElement).disabled).toBe(true);
 		await flush();
-		expect(Notice.shown.at(-1)?.message).toBe('请输入有效金额');
 		expect(app.vault.files.size).toBe(0);
 		expect(modal.contentEl.childNodes.length).toBeGreaterThan(0);
 	});
@@ -426,8 +446,37 @@ describe('AddModal: note sheet', () => {
 		const input = q(sheet.contentEl, '[data-cb-note]') as HTMLInputElement;
 		expect(input.value).toBe('咖啡');
 		input.value = '下午茶';
+		input.dispatchEvent(new Event('input'));
 		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 		expect(sheet.contentEl.childNodes).toHaveLength(0);
 		expect(q(modal.modalEl, '[data-cb-note-open]').textContent).toBe('下午茶');
+	});
+
+	it('shows a 0/30 counter, caps input at 30 chars and disables confirm while empty', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		q(modal.modalEl, '[data-cb-note-open]').click();
+		const sheet = lastSheet();
+		const input = q(sheet.contentEl, '[data-cb-note]') as HTMLInputElement;
+		const confirm = q(sheet.contentEl, '[data-cb-note-confirm]') as HTMLButtonElement;
+		expect(input.getAttribute('maxlength')).toBe('30');
+		expect(input.placeholder).toBe('输入备注内容');
+		expect(q(sheet.contentEl, '[data-cb-note-count]').textContent).toBe('0/30');
+		expect(confirm.disabled).toBe(true);
+		expect(sheet.modalEl.querySelector('[data-cb-sheet-close]')).toBeNull();
+		expect(q(sheet.modalEl, '.modal-close-button')).toBeTruthy();
+
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		expect(sheet.contentEl.childNodes.length).toBeGreaterThan(0);
+
+		input.value = '午饭';
+		input.dispatchEvent(new Event('input'));
+		expect(q(sheet.contentEl, '[data-cb-note-count]').textContent).toBe('2/30');
+		expect(confirm.disabled).toBe(false);
+
+		input.value = '';
+		input.dispatchEvent(new Event('input'));
+		expect(q(sheet.contentEl, '[data-cb-note-count]').textContent).toBe('0/30');
+		expect(confirm.disabled).toBe(true);
 	});
 });

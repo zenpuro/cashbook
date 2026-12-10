@@ -37,7 +37,7 @@ const WHEEL_ITEM = 44;
 /** Year range shared by the mobile wheel and the desktop month select. */
 export function pickerYears(): number[] {
 	const years: number[] = [];
-	for (let y = 2000; y <= new Date().getFullYear() + 1; y++) years.push(y);
+	for (let y = 2000; y <= new Date().getFullYear(); y++) years.push(y);
 	return years;
 }
 
@@ -64,7 +64,15 @@ export class MonthPickerSheet extends SheetModal {
 		const yearCol = wheel.createDiv({ cls: 'cb-wheel-col', attr: { 'data-cb-picker-year-col': '' } });
 		const monthCol = wheel.createDiv({ cls: 'cb-wheel-col', attr: { 'data-cb-picker-month-col': '' } });
 
-		const fill = (col: HTMLElement, attr: string, values: string[], labels: string[], initial: number): void => {
+		const fill = (
+			col: HTMLElement,
+			attr: string,
+			values: string[],
+			labels: string[],
+			initial: number,
+			onMark?: (idx: number) => void,
+		): void => {
+			col.empty();
 			col.createDiv('cb-wheel-spacer');
 			const items = values.map((value, idx) => {
 				const item = col.createEl('button', {
@@ -82,27 +90,41 @@ export class MonthPickerSheet extends SheetModal {
 			const mark = (): void => {
 				const idx = wheelIndex(col.scrollTop, items.length);
 				items.forEach((item, i) => item.toggleClass('is-active', i === idx));
+				onMark?.(idx);
 			};
-			col.addEventListener('scroll', mark);
+			// onscroll (not addEventListener) so a month-column rebuild drops the old handler.
+			col.onscroll = mark;
 			col.scrollTop = initial * WHEEL_ITEM;
 			mark();
 		};
 
+		const now = new Date();
+		const monthsIn = (year: number): number => (year === now.getFullYear() ? now.getMonth() + 1 : 12);
 		const yearIdx = Math.max(0, years.indexOf(Number(this.current.slice(0, 4))));
 		const monthIdx = Number(this.current.slice(5, 7)) - 1;
+		let monthCount = monthsIn(years[yearIdx]);
+		const fillMonths = (count: number, initial: number): void => {
+			monthCount = count;
+			fill(
+				monthCol,
+				'data-cb-picker-month',
+				Array.from({ length: count }, (_, i) => String(i + 1)),
+				Array.from({ length: count }, (_, i) => monthName(i + 1, locale)),
+				initial,
+			);
+		};
+		fillMonths(monthCount, monthIdx);
 		fill(
 			yearCol,
 			'data-cb-picker-year',
 			years.map(String),
 			years.map((y) => (locale === 'zh' ? y + '年' : String(y))),
 			yearIdx,
-		);
-		fill(
-			monthCol,
-			'data-cb-picker-month',
-			Array.from({ length: 12 }, (_, i) => String(i + 1)),
-			Array.from({ length: 12 }, (_, i) => monthName(i + 1, locale)),
-			monthIdx,
+			(idx) => {
+				const count = monthsIn(years[idx]);
+				if (count === monthCount) return;
+				fillMonths(count, Math.min(wheelIndex(monthCol.scrollTop, monthCount), count - 1));
+			},
 		);
 
 		const actions = el.createDiv('cb-sheet-actions');
@@ -119,7 +141,7 @@ export class MonthPickerSheet extends SheetModal {
 		});
 		confirm.addEventListener('click', () => {
 			const year = years[wheelIndex(yearCol.scrollTop, years.length)];
-			const month = wheelIndex(monthCol.scrollTop, 12) + 1;
+			const month = wheelIndex(monthCol.scrollTop, monthCount) + 1;
 			this.onPick(year + '-' + String(month).padStart(2, '0'));
 			this.close();
 		});
@@ -204,26 +226,40 @@ export class NoteSheet extends SheetModal {
 	}
 
 	protected renderSheet(el: HTMLElement): void {
+		this.modalEl.addClass('cb-sheet-note');
 		const input = el.createEl('input', {
 			cls: 'cb-note-input',
 			type: 'text',
 			value: this.note,
-			placeholder: t('添加备注'),
-			attr: { 'data-cb-note': '', 'aria-label': t('添加备注') },
+			placeholder: t('输入备注内容'),
+			attr: { 'data-cb-note': '', maxlength: '30', 'aria-label': t('添加备注') },
 		});
-		const submit = (): void => {
-			this.onSubmit(input.value.trim());
-			this.close();
-		};
-		input.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter') submit();
-		});
+		const count = el.createDiv({ cls: 'cb-note-count', attr: { 'data-cb-note-count': '' } });
 		const actions = el.createDiv('cb-sheet-actions');
 		const confirm = actions.createEl('button', {
 			cls: 'cb-sheet-btn cb-sheet-btn-cta',
 			text: t('确定'),
 			attr: { 'data-cb-note-confirm': '', type: 'button' },
 		});
+		const sync = (): void => {
+			count.textContent = input.value.length + '/30';
+			confirm.disabled = input.value.trim() === '';
+		};
+		const submit = (): void => {
+			if (confirm.disabled) return;
+			this.onSubmit(input.value.trim());
+			this.close();
+		};
+		input.addEventListener('input', sync);
+		input.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter') submit();
+		});
 		confirm.addEventListener('click', submit);
+		sync();
+	}
+
+	onClose(): void {
+		this.modalEl.removeClass('cb-sheet-note');
+		super.onClose();
 	}
 }

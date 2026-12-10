@@ -70,6 +70,7 @@ export const EN: Record<string, string> = {
 	选择日期: 'Pick a date',
 	请选择时间: 'Select a date',
 	添加备注: 'Add a note',
+	输入备注内容: 'Enter note text',
 	请输入有效金额: 'Enter a valid amount',
 	请选择分类: 'Pick a category',
 	请选择日期: 'Please pick a date',

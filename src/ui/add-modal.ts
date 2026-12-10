@@ -126,13 +126,17 @@ export class AddModal extends SheetModal {
 
 		const amountBox = contentEl.createDiv('cb-amount-box');
 		const exprEl = mobile ? amountBox.createDiv({ cls: 'cb-expr', attr: { 'data-cb-expr': '' } }) : null;
-		const amountEl = amountBox.createDiv({ cls: 'cb-amount', attr: { 'data-cb-amount': '' } });
+		const amountEl = mobile ? amountBox.createDiv({ cls: 'cb-amount', attr: { 'data-cb-amount': '' } }) : null;
+		let confirmBtn: HTMLButtonElement;
 		const refreshAmount = (): void => {
-			if (exprEl) exprEl.textContent = expr;
 			const value = evaluateExpression(expr);
-			amountEl.textContent = value !== null ? formatAmount(value) : expr === '' ? '0.00' : expr;
-			amountEl.toggleClass('cb-expense', kind === 'expense');
-			amountEl.toggleClass('cb-income', kind === 'income');
+			if (exprEl) exprEl.textContent = expr;
+			if (amountEl) {
+				amountEl.textContent = value !== null ? formatAmount(value) : expr === '' ? '0.00' : expr;
+				amountEl.toggleClass('cb-expense', kind === 'expense');
+				amountEl.toggleClass('cb-income', kind === 'income');
+			}
+			confirmBtn.disabled = saving || value === null || value <= 0;
 		};
 		if (!mobile) {
 			const input = amountBox.createEl('input', {
@@ -147,6 +151,8 @@ export class AddModal extends SheetModal {
 				refreshAmount();
 				disarm();
 			});
+			// Obsidian moves focus to the modal after onOpen; focus once it settles.
+			window.setTimeout(() => input.focus(), 0);
 		}
 
 		const gridEl = contentEl.createDiv('cb-grid');
@@ -234,7 +240,6 @@ export class AddModal extends SheetModal {
 			});
 		}
 
-		let confirmBtn: HTMLButtonElement;
 		if (mobile) {
 			const keypad = contentEl.createDiv('cb-keypad');
 			const keys: Array<[string, string]> = [
@@ -295,7 +300,7 @@ export class AddModal extends SheetModal {
 					note: note.trim(),
 				};
 				saving = true;
-				confirmBtn.disabled = true;
+				refreshAmount();
 				try {
 					const ledger = this.host.settings.activeLedger;
 					if (loc) await this.host.store.updateTxn(ledger, loc, txn);
@@ -304,7 +309,7 @@ export class AddModal extends SheetModal {
 				} catch {
 					new Notice(t('保存失败'));
 					saving = false;
-					confirmBtn.disabled = false;
+					refreshAmount();
 				}
 			})();
 		});
