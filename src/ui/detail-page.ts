@@ -1,9 +1,10 @@
 import { setIcon, type App } from 'obsidian';
-import { formatAmount, formatSigned } from '../data/amount';
+import { formatAmountGrouped, formatSignedGrouped } from '../data/amount';
 import { groupByDay, summarize } from '../data/stats';
 import { todayStr, weekdayName } from '../dates';
 import { getLocale, t } from '../i18n';
 import { categoryKey, kindOf, resolveCategory, type Category, type Kind, type LocatedTxn } from '../model';
+import { categoryColor } from './palette';
 import { SheetModal } from './sheet';
 
 /** Canonical display of a raw category name; unregistered names keep their name with a tag icon. */
@@ -92,8 +93,9 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 	const { txns, categories, filter } = opts;
 	const visible = filter ? txns.filter((x) => categoryKey(x.category, categories) === filter) : txns;
 
-	const filterBtn = container.createEl('button', {
-		cls: 'cb-filter',
+	const head = container.createDiv('cb-detail-head');
+	const filterBtn = head.createEl('button', {
+		cls: 'cb-filter' + (filter ? ' is-active' : ''),
 		attr: { 'data-cb-filter': '', 'aria-label': t('分类筛选'), type: 'button' },
 	});
 	filterBtn.createSpan({
@@ -106,12 +108,19 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 	});
 
 	const sums = summarize(visible);
-	const summary = container.createDiv('cb-detail-summary');
-	summary.createSpan({ cls: 'cb-expense', text: t('总支出') + ' ' + formatAmount(sums.expense) });
-	summary.createSpan({ cls: 'cb-income', text: t('总收入') + ' ' + formatAmount(sums.income) });
+	const summary = head.createDiv('cb-detail-summary');
+	const sum = (cls: string, label: string, value: string): void => {
+		const ds = summary.createDiv('cb-ds');
+		ds.createDiv({ cls: 'cb-ds-label', text: label });
+		ds.createDiv({ cls: 'cb-ds-value ' + cls, text: value });
+	};
+	sum('cb-expense', t('总支出'), formatAmountGrouped(sums.expense));
+	sum('cb-income', t('总收入'), formatAmountGrouped(sums.income));
 
 	if (visible.length === 0) {
-		container.createDiv({ cls: 'cb-empty', text: t('本月暂无记录') });
+		const empty = container.createDiv('cb-empty');
+		setIcon(empty.createSpan('cb-empty-orb'), 'wallet');
+		empty.appendText(t('本月暂无记录'));
 		return;
 	}
 
@@ -120,8 +129,8 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 		const head = groupEl.createDiv('cb-day-head');
 		head.createSpan({ cls: 'cb-day-date', text: dayLabel(group.day) });
 		const totals = head.createDiv('cb-day-totals');
-		totals.createSpan({ text: t('出') + ' ' + formatAmount(group.expense) });
-		totals.createSpan({ text: t('入') + ' ' + formatAmount(group.income) });
+		totals.createSpan({ text: t('出') + ' ' + formatAmountGrouped(group.expense) });
+		totals.createSpan({ text: t('入') + ' ' + formatAmountGrouped(group.income) });
 
 		const rows = [...group.txns].sort((a, b) =>
 			a.time === b.time ? 0 : a.time === '' ? 1 : b.time === '' ? -1 : a.time < b.time ? 1 : -1,
@@ -129,14 +138,15 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 		for (const txn of rows) {
 			const colorCls = kindOf(txn.amount) === 'income' ? 'cb-income' : 'cb-expense';
 			const row = groupEl.createEl('button', { cls: 'cb-txn', attr: { 'data-cb-txn': '', type: 'button' } });
-			const iconEl = row.createDiv('cb-txn-icon ' + colorCls);
+			const iconEl = row.createDiv('cb-txn-icon');
 			const disp = categoryDisplay(txn.category, categories);
+			iconEl.style.setProperty('--c', categoryColor(txn.category, categories));
 			setIcon(iconEl, disp.icon);
 			const main = row.createDiv('cb-txn-main');
 			main.createDiv({ cls: 'cb-txn-name', text: disp.label });
 			const sub = [txn.time, txn.note].filter(Boolean).join(' | ');
 			if (sub) main.createDiv({ cls: 'cb-txn-sub', text: sub });
-			row.createDiv({ cls: 'cb-txn-amount ' + colorCls, text: formatSigned(txn.amount) });
+			row.createDiv({ cls: 'cb-txn-amount ' + colorCls, text: formatSignedGrouped(txn.amount) });
 			row.addEventListener('click', () => opts.onOpenTxn(txn));
 		}
 	}

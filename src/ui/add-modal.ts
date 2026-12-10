@@ -1,11 +1,12 @@
 import { Notice, Platform, setIcon } from 'obsidian';
 import type { CashbookHost } from '../contracts';
-import { formatAmount } from '../data/amount';
+import { formatAmount, formatAmountGrouped } from '../data/amount';
 import { dayLabel, isValidDay, nowTimeStr, todayStr } from '../dates';
 import { getLocale, t } from '../i18n';
 import { cents, kindOf, type Category, type Kind, type Txn, type TxnLocation } from '../model';
 import { evaluateExpression } from './calculator';
 import { categoryDisplay } from './detail-page';
+import { categoryColor } from './palette';
 import { DayPickerSheet, NoteSheet, SheetModal } from './sheet';
 
 export type AddPrefill = Partial<Txn> & { kind?: Kind; loc?: TxnLocation };
@@ -137,7 +138,8 @@ export class AddModal extends SheetModal {
 		const refreshAmount = (): void => {
 			const value = evaluateExpression(expr);
 			if (amountEl) {
-				amountEl.textContent = value !== null ? formatAmount(value) : expr === '' ? '0.00' : expr;
+				amountEl.textContent = value !== null ? formatAmountGrouped(value) : expr === '' ? '0.00' : expr;
+				amountEl.toggleClass('is-zero', expr === '');
 				amountEl.toggleClass('cb-expense', kind === 'expense');
 				amountEl.toggleClass('cb-income', kind === 'income');
 			}
@@ -175,6 +177,7 @@ export class AddModal extends SheetModal {
 					cls: 'cb-cell' + (c.name === category ? ' is-active' : ''),
 					attr: { 'data-cb-category': c.label, type: 'button' },
 				});
+				cell.style.setProperty('--c', categoryColor(c.name, cats));
 				setIcon(cell.createDiv('cb-cell-icon'), c.icon);
 				cell.createDiv({ cls: 'cb-cell-label', text: c.label });
 				cell.addEventListener('click', () => {
@@ -277,7 +280,9 @@ export class AddModal extends SheetModal {
 				attr: { 'data-cb-key': 'confirm', type: 'button' },
 			});
 		} else {
-			confirmBtn = contentEl.createEl('button', {
+			const foot = contentEl.createDiv('cb-add-foot');
+			if (deleteBtn) foot.appendChild(deleteBtn);
+			confirmBtn = foot.createEl('button', {
 				cls: 'cb-confirm',
 				text: t('确定'),
 				attr: { 'data-cb-confirm': '', type: 'button' },

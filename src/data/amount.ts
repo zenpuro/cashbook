@@ -27,3 +27,15 @@ export function formatAmount(c: Cents): string {
 export function formatSigned(c: Cents): string {
 	return (c < 0 ? '-' : '+') + formatAmount(c);
 }
+
+/** Display-only thousands grouping: 123456 -> '1,234.56'. Storage serialization
+ * keeps using the ungrouped formatAmount. */
+export function formatAmountGrouped(c: Cents): string {
+	const [whole, frac] = formatAmount(c).split('.');
+	return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + frac;
+}
+
+/** Signed display with grouping: '+1,234.56' / '-14.86'. */
+export function formatSignedGrouped(c: Cents): string {
+	return (c < 0 ? '-' : '+') + formatAmountGrouped(c);
+}

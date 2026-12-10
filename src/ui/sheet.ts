@@ -261,7 +261,7 @@ export class DayPickerSheet extends SheetModal {
 			for (let d = 1; d <= new Date(y, m, 0).getDate(); d++) {
 				const day = shown + '-' + String(d).padStart(2, '0');
 				const cell = grid.createEl('button', {
-					cls: 'cb-cal-day' + (day === this.day ? ' is-active' : ''),
+					cls: 'cb-cal-day' + (day === this.day ? ' is-active' : '') + (day === today ? ' is-today' : ''),
 					text: String(d),
 					attr: { 'data-cb-day-cell': day, type: 'button' },
 				});

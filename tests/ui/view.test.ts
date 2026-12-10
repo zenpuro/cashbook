@@ -145,12 +145,12 @@ describe('CashbookView: stats home', () => {
 			await store.addTxn(LEDGER, txn({ category: name, amount: cents(-100 * (i + 1)), note: '' }));
 		}
 		const view = await makeView(host);
-		const opacities = [...view.containerEl.querySelectorAll('svg.cb-donut circle')].map((c) =>
-			c.getAttribute('stroke-opacity'),
+		const strokes = [...view.containerEl.querySelectorAll('svg.cb-donut circle')].map((c) =>
+			c.getAttribute('stroke'),
 		);
-		expect(opacities).toHaveLength(7);
-		for (let i = 1; i < opacities.length; i++) {
-			expect(opacities[i]).not.toBe(opacities[i - 1]);
+		expect(strokes).toHaveLength(7);
+		for (let i = 1; i < strokes.length; i++) {
+			expect(strokes[i]).not.toBe(strokes[i - 1]);
 		}
 	});
 

@@ -135,6 +135,16 @@ export class CashbookView extends ItemView {
 		setIcon(gear, 'settings');
 		gear.addEventListener('click', () => openSettings(this.host.app));
 
+		if (!Platform.isMobile) {
+			const addTop = top.createEl('button', {
+				cls: 'cb-add-top',
+				attr: { 'data-cb-add': '', type: 'button' },
+			});
+			setIcon(addTop.createSpan('cb-fab-icon'), 'plus');
+			addTop.createSpan({ text: t('记一笔') });
+			addTop.addEventListener('click', () => this.host.openAddModal());
+		}
+
 		const tabs = content.createDiv('cb-tabbar');
 		for (const tab of ['stats', 'detail'] as const) {
 			const btn = tabs.createEl('button', {
@@ -181,10 +191,12 @@ export class CashbookView extends ItemView {
 			});
 		}
 
-		const fab = content.createEl('button', { cls: 'cb-fab', attr: { 'data-cb-add': '', type: 'button' } });
-		setIcon(fab.createSpan('cb-fab-icon'), 'plus');
-		fab.createSpan({ text: t('记一笔') });
-		fab.addEventListener('click', () => this.host.openAddModal());
+		if (Platform.isMobile) {
+			const fab = content.createEl('button', { cls: 'cb-fab', attr: { 'data-cb-add': '', type: 'button' } });
+			setIcon(fab.createSpan('cb-fab-icon'), 'plus');
+			fab.createSpan({ text: t('记一笔') });
+			fab.addEventListener('click', () => this.host.openAddModal());
+		}
 	}
 
 	private async switchLedger(ledger: string): Promise<void> {

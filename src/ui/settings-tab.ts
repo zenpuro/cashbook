@@ -13,6 +13,7 @@ import { getLocale, resolveLocale, setLocale, t } from '../i18n';
 import { DEFAULT_ROOT, presetCategories } from '../presets';
 import { resolveCategory, type Category, type Kind } from '../model';
 import { IconPickerModal } from './icon-picker';
+import { categoryColor } from './palette';
 import { SheetModal } from './sheet';
 
 /** Ledger lifecycle lives on CashbookStore, not on the DataStore interface;
@@ -61,6 +62,7 @@ export class CashbookSettingTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
+		containerEl.addClass('cb-settings');
 		this.renderGeneral(this.section(containerEl, 'general'));
 		this.renderLedgers(this.section(containerEl, 'ledgers'));
 		this.renderColors(this.section(containerEl, 'colors'));
@@ -355,6 +357,8 @@ export class CashbookSettingTab extends PluginSettingTab {
 		const iconEl = createSpan();
 		setIcon(iconEl, category.icon);
 		iconEl.setAttribute('data-cb-icon', category.icon);
+		iconEl.addClass('cb-cicon');
+		iconEl.style.setProperty('--c', categoryColor(category.id, categories));
 		iconEl.setCssStyles({ marginInlineEnd: '0.5em', verticalAlign: 'middle' });
 		row.nameEl.prepend(iconEl);
 
