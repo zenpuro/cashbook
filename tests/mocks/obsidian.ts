@@ -323,6 +323,13 @@ export class Modal {
 		this.app = app ?? new App();
 		this.modalEl.appendChild(this.contentEl);
 		this.containerEl.appendChild(this.modalEl);
+		// Real Obsidian renders its own close affordance on every Modal; cashbook
+		// sheets rely on it as the only close button.
+		const close = createDiv();
+		close.className = 'modal-close-button';
+		close.setAttribute('aria-label', 'Close');
+		close.addEventListener('click', () => this.close());
+		this.modalEl.appendChild(close);
 	}
 
 	open(): void {
