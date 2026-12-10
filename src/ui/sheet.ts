@@ -15,15 +15,10 @@ export class SheetModal extends Modal {
 		this.modalEl.addClass('cb-sheet');
 		this.containerEl.addClass('cb-sheet-container');
 		this.contentEl.empty();
+		// The host's .modal-close-button is the only close affordance.
 		if (this.title) {
 			const head = this.contentEl.createDiv('cb-sheet-head');
 			head.createDiv({ cls: 'cb-sheet-title', text: this.title });
-			const close = head.createEl('button', {
-				cls: 'cb-sheet-close',
-				attr: { 'data-cb-sheet-close': '', 'aria-label': t('关闭'), type: 'button' },
-			});
-			setIcon(close, 'x');
-			close.addEventListener('click', () => this.close());
 		}
 		this.renderSheet(this.contentEl);
 	}
@@ -38,6 +33,13 @@ export class SheetModal extends Modal {
 }
 
 const WHEEL_ITEM = 44;
+
+/** Year range shared by the mobile wheel and the desktop month select. */
+export function pickerYears(): number[] {
+	const years: number[] = [];
+	for (let y = 2000; y <= new Date().getFullYear() + 1; y++) years.push(y);
+	return years;
+}
 
 function wheelIndex(scrollTop: number, length: number): number {
 	return Math.min(length - 1, Math.max(0, Math.round(scrollTop / WHEEL_ITEM)));
@@ -55,8 +57,7 @@ export class MonthPickerSheet extends SheetModal {
 
 	protected renderSheet(el: HTMLElement): void {
 		const locale = getLocale();
-		const years: number[] = [];
-		for (let y = 2000; y <= new Date().getFullYear() + 1; y++) years.push(y);
+		const years = pickerYears();
 
 		const wheel = el.createDiv('cb-wheel');
 		wheel.createDiv('cb-wheel-band');

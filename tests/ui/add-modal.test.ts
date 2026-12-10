@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Modal as MockModal, Notice } from '../mocks/obsidian';
+import { Modal as MockModal, Notice, Platform } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
 import { dayLabel, monthOf, shiftMonth, todayStr } from '../../src/dates';
 import { cents, type LocatedTxn } from '../../src/model';
@@ -56,9 +56,11 @@ async function seededTxn(host: CashbookHost): Promise<LocatedTxn> {
 
 beforeEach(() => {
 	Notice.shown.length = 0;
+	Platform.isMobile = true;
 });
 
 afterEach(() => {
+	Platform.isMobile = false;
 	setLocale('zh');
 	document.body.innerHTML = '';
 	sheets.length = 0;
@@ -249,6 +251,85 @@ describe('AddModal: edit mode', () => {
 		const cell = q(modal.modalEl, '[data-cb-category="咖啡"]');
 		expect(cell.classList.contains('is-active')).toBe(true);
 		expect(q(cell, '.cb-cell-icon').getAttribute('data-icon')).toBe('tag');
+	});
+});
+
+describe('AddModal: desktop entry', () => {
+	beforeEach(() => {
+		Platform.isMobile = false;
+	});
+
+	function typeAmount(modal: AddModal, value: string): void {
+		const input = q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement;
+		input.value = value;
+		input.dispatchEvent(new Event('input'));
+	}
+
+	function typeNote(modal: AddModal, value: string): void {
+		const input = q(modal.modalEl, '[data-cb-note-input]') as HTMLInputElement;
+		input.value = value;
+		input.dispatchEvent(new Event('input'));
+	}
+
+	it('renders an amount input, an inline note input and a plain confirm, without keypad or note sheet', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		expect(q(modal.modalEl, '[data-cb-amount-input]').getAttribute('inputmode')).toBe('decimal');
+		expect(q(modal.modalEl, '[data-cb-note-input]')).toBeTruthy();
+		expect(q(modal.modalEl, '[data-cb-confirm]').textContent).toBe('确定');
+		expect(modal.modalEl.querySelector('[data-cb-key]')).toBeNull();
+		expect(modal.modalEl.querySelector('[data-cb-note-open]')).toBeNull();
+		expect(amountText(modal)).toBe('0.00');
+	});
+
+	it('typing an expression updates the display and confirm saves with the trimmed inline note', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		typeAmount(modal, '12.5+0.5');
+		expect(amountText(modal)).toBe('13.00');
+		typeNote(modal, ' 午饭 ');
+		q(modal.modalEl, '[data-cb-confirm]').click();
+		await flush();
+		const text = app.vault.files.get(PATH) ?? '';
+		expect(text).toMatch(/\[category:: 餐饮\] \[amount:: -13\.00\] 午饭/);
+		expect(modal.contentEl.childNodes).toHaveLength(0);
+		expect(sheets.filter((s) => s.contentEl.querySelector('[data-cb-note]'))).toHaveLength(0);
+	});
+
+	it('rejects an invalid expression with a notice and stays open', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		typeAmount(modal, '1+');
+		expect(amountText(modal)).toBe('1+');
+		q(modal.modalEl, '[data-cb-confirm]').click();
+		await flush();
+		expect(Notice.shown.at(-1)?.message).toBe('请输入有效金额');
+		expect(app.vault.files.size).toBe(0);
+		expect(modal.contentEl.childNodes.length).toBeGreaterThan(0);
+	});
+
+	it('edit mode prefills both inputs and confirm replaces the line', async () => {
+		const { host, app } = makeHost();
+		const txn = await seededTxn(host);
+		const modal = openModal(host, { ...txn });
+		expect((q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement).value).toBe('14.86');
+		expect((q(modal.modalEl, '[data-cb-note-input]') as HTMLInputElement).value).toBe('午餐');
+		typeAmount(modal, '20');
+		q(modal.modalEl, '[data-cb-confirm]').click();
+		await flush();
+		const text = app.vault.files.get(PATH) ?? '';
+		expect(text).toContain('[time:: 12:01] [category:: 餐饮] [amount:: -20.00] 午餐');
+		expect(text).not.toContain('-14.86');
+	});
+
+	it('income toggle saves a positive amount through the same confirm', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		q(modal.modalEl, '[data-cb-kind="income"]').click();
+		typeAmount(modal, '8000');
+		q(modal.modalEl, '[data-cb-confirm]').click();
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('[category:: 工资] [amount:: 8000.00]');
 	});
 });
 

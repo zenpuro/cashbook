@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceLeaf } from 'obsidian';
-import { Modal as MockModal, WorkspaceLeaf as MockLeaf } from '../mocks/obsidian';
+import { Modal as MockModal, Platform, WorkspaceLeaf as MockLeaf } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
 import { CashbookStore } from '../../src/data/store';
 import { monthLabel, monthOf, todayStr } from '../../src/dates';
@@ -44,6 +44,7 @@ async function makeView(host: CashbookHost): Promise<CashbookView> {
 }
 
 afterEach(() => {
+	Platform.isMobile = false;
 	document.body.innerHTML = '';
 	sheets.length = 0;
 });
@@ -63,7 +64,7 @@ describe('CashbookView: stats home', () => {
 		expect(q(view.containerEl, '[data-cb-total="income"]').textContent).toBe('0.02');
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('33.66');
 		expect(q(view.containerEl, '[data-cb-total="balance"]').textContent).toBe('-33.64');
-		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(MONTH, 'zh'));
+		expect((q(view.containerEl, '[data-cb-month-select]') as HTMLSelectElement).value).toBe(MONTH);
 		expect(q(view.containerEl, '[data-cb-tab="stats"]').classList.contains('is-active')).toBe(true);
 	});
 
@@ -123,7 +124,7 @@ describe('CashbookView: stats home', () => {
 		q(view.containerEl, '[data-cb-filter]').click();
 		const sheet = lastSheet();
 		expect([...sheet.contentEl.querySelectorAll('[data-cb-filter-option]')].filter((c) => c.textContent === '餐饮')).toHaveLength(1);
-		q(sheet.contentEl, '[data-cb-sheet-close]').click();
+		q(sheet.modalEl, '.modal-close-button').click();
 		expect(view.containerEl.querySelectorAll('[data-cb-txn]')).toHaveLength(3);
 	});
 
@@ -287,7 +288,15 @@ describe('CashbookView: shell wiring', () => {
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('43.66');
 	});
 
-	it('lifts the tab bar above the mobile navbar and re-measures on resize', async () => {
+	it('places the tab bar between the top bar and the page', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+		const tabbar = q(view.containerEl, '.cb-tabbar');
+		expect(tabbar.previousElementSibling?.classList.contains('cb-topbar')).toBe(true);
+		expect(tabbar.nextElementSibling?.classList.contains('cb-page')).toBe(true);
+	});
+
+	it('lifts the FAB above the mobile navbar and re-measures on resize', async () => {
 		const { host } = makeHost();
 		const navbar = document.body.createDiv('mobile-navbar');
 		let top = window.innerHeight - 84;
@@ -298,6 +307,30 @@ describe('CashbookView: shell wiring', () => {
 		top = window.innerHeight - 80;
 		window.dispatchEvent(new Event('resize'));
 		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('80px');
+	});
+
+	it('re-measures the bottom inset on visualViewport resize and stops after unload', async () => {
+		const viewport = new EventTarget();
+		Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+		try {
+			const { host } = makeHost();
+			const navbar = document.body.createDiv('mobile-navbar');
+			let top = window.innerHeight - 84;
+			navbar.getBoundingClientRect = () => ({ top, height: 52 }) as unknown as DOMRect;
+			const view = await makeView(host);
+			expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('84px');
+
+			top = window.innerHeight - 120;
+			viewport.dispatchEvent(new Event('resize'));
+			expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('120px');
+
+			view.unload();
+			top = window.innerHeight - 40;
+			viewport.dispatchEvent(new Event('resize'));
+			expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('120px');
+		} finally {
+			Reflect.deleteProperty(window, 'visualViewport');
+		}
 	});
 
 	it('ignores a hidden navbar and takes the deepest visible bar', async () => {
@@ -365,9 +398,49 @@ describe('CashbookView: shell wiring', () => {
 	});
 });
 
+describe('CashbookView: desktop month select', () => {
+	const YEAR = Number(MONTH.slice(0, 4));
+
+	it('renders a native select with YYYY-MM options grouped by year', async () => {
+		const { host } = makeHost();
+		const view = await makeView(host);
+		const select = q(view.containerEl, '[data-cb-month-select]') as HTMLSelectElement;
+		expect(select.value).toBe(MONTH);
+		expect(view.containerEl.querySelector('[data-cb-month-pick]')).toBeNull();
+		const groups = [...select.querySelectorAll('optgroup')];
+		expect(groups[0].label).toBe('2000年');
+		expect(groups.at(-1)?.label).toBe(YEAR + 1 + '年');
+		const thisYear = groups.find((g) => g.label === YEAR + '年');
+		expect([...(thisYear?.querySelectorAll('option') ?? [])].map((o) => o.value)).toEqual(
+			Array.from({ length: 12 }, (_, i) => YEAR + '-' + String(i + 1).padStart(2, '0')),
+		);
+		expect(select.querySelector('option[value="' + MONTH + '"]')?.textContent).toBe(Number(MONTH.slice(5, 7)) + '月');
+	});
+
+	it('change sets the month and reloads via store.getMonth', async () => {
+		const { host, store } = makeHost();
+		const target = YEAR - 1 + '-03';
+		await store.addTxn(LEDGER, txn({ day: target + '-15', amount: cents(-700), note: '' }));
+		const view = await makeView(host);
+		const getMonth = vi.spyOn(store, 'getMonth');
+
+		const select = q(view.containerEl, '[data-cb-month-select]') as HTMLSelectElement;
+		select.value = target;
+		select.dispatchEvent(new Event('change'));
+		await flush();
+		expect(getMonth).toHaveBeenCalledWith(LEDGER, target);
+		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('7.00');
+		expect((q(view.containerEl, '[data-cb-month-select]') as HTMLSelectElement).value).toBe(target);
+	});
+});
+
 describe('CashbookView: month picker sheet', () => {
 	const YEAR = Number(MONTH.slice(0, 4));
 	const MONTH_NUM = Number(MONTH.slice(5, 7));
+
+	beforeEach(() => {
+		Platform.isMobile = true;
+	});
 
 	it('clicking the month label opens a wheel initialized to the displayed month', async () => {
 		const { host } = makeHost();
@@ -376,6 +449,8 @@ describe('CashbookView: month picker sheet', () => {
 		q(view.containerEl, '[data-cb-month-pick]').click();
 		const sheet = lastSheet();
 		expect(sheet.modalEl.classList.contains('cb-sheet')).toBe(true);
+		expect(sheet.modalEl.querySelector('[data-cb-sheet-close]')).toBeNull();
+		expect(q(sheet.modalEl, '.modal-close-button')).toBeTruthy();
 		const yearCol = q(sheet.contentEl, '[data-cb-picker-year-col]');
 		const monthCol = q(sheet.contentEl, '[data-cb-picker-month-col]');
 		expect(yearCol.scrollTop).toBe((YEAR - 2000) * 44);
@@ -446,7 +521,7 @@ describe('CashbookView: month picker sheet', () => {
 		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(MONTH, 'zh'));
 
 		q(view.containerEl, '[data-cb-month-pick]').click();
-		q(lastSheet().contentEl, '[data-cb-sheet-close]').click();
+		q(lastSheet().modalEl, '.modal-close-button').click();
 		expect(lastSheet().contentEl.childNodes).toHaveLength(0);
 		expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel(MONTH, 'zh'));
 	});

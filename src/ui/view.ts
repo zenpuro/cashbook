@@ -1,10 +1,10 @@
-import { ItemView, Notice, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Notice, Platform, setIcon, type App, type WorkspaceLeaf } from 'obsidian';
 import type { CashbookHost } from '../contracts';
-import { monthLabel, monthOf, todayStr } from '../dates';
+import { monthLabel, monthName, monthOf, todayStr } from '../dates';
 import { getLocale, t } from '../i18n';
 import type { Kind, LocatedTxn } from '../model';
 import { renderDetailPage } from './detail-page';
-import { MonthPickerSheet } from './sheet';
+import { MonthPickerSheet, pickerYears } from './sheet';
 import { renderStatsPage } from './stats-page';
 
 export const VIEW_TYPE_CASHBOOK = 'cashbook-view';
@@ -51,12 +51,19 @@ export class CashbookView extends ItemView {
 			void this.refresh();
 		});
 		this.registerDomEvent(window, 'resize', () => this.syncBottomInset());
+		// The soft keyboard resizes visualViewport without a window resize.
+		const viewport = window.visualViewport;
+		if (viewport) {
+			const sync = (): void => this.syncBottomInset();
+			viewport.addEventListener('resize', sync);
+			this.register(() => viewport.removeEventListener('resize', sync));
+		}
 		await this.refresh();
 	}
 
 	/** Obsidian mobile floats .mobile-navbar (and .mobile-toolbar while the
 	 * keyboard is open) over the view bottom; measure the visible ones so the
-	 * tab bar clears them. Hidden bars report a zero rect and must not count. */
+	 * FAB clears them. Hidden bars report a zero rect and must not count. */
 	private syncBottomInset(): void {
 		let inset = 0;
 		for (const sel of ['.mobile-navbar', '.mobile-toolbar']) {
@@ -102,24 +109,59 @@ export class CashbookView extends ItemView {
 		ledgerEl.addEventListener('change', () => {
 			void this.switchLedger(ledgerEl.value);
 		});
-		const label = top.createEl('button', {
-			cls: 'cb-month-label',
-			attr: { 'data-cb-month': '', 'data-cb-month-pick': '', 'aria-label': t('选择月份'), type: 'button' },
-		});
-		label.createSpan({ cls: 'cb-month-text', text: monthLabel(this.month, getLocale()) });
-		setIcon(label.createSpan('cb-month-chev'), 'chevron-down');
-		label.addEventListener('click', () => {
-			new MonthPickerSheet(this.host.app, this.month, (month) => {
-				this.month = month;
+		if (Platform.isMobile) {
+			const label = top.createEl('button', {
+				cls: 'cb-month-label',
+				attr: { 'data-cb-month': '', 'data-cb-month-pick': '', 'aria-label': t('选择月份'), type: 'button' },
+			});
+			label.createSpan({ cls: 'cb-month-text', text: monthLabel(this.month, getLocale()) });
+			setIcon(label.createSpan('cb-month-chev'), 'chevron-down');
+			label.addEventListener('click', () => {
+				new MonthPickerSheet(this.host.app, this.month, (month) => {
+					this.month = month;
+					void this.refresh();
+				}).open();
+			});
+		} else {
+			const locale = getLocale();
+			const select = top.createEl('select', {
+				cls: 'cb-month-select',
+				attr: { 'data-cb-month-select': '', 'aria-label': t('选择月份') },
+			});
+			for (const y of pickerYears()) {
+				const group = select.createEl('optgroup', { attr: { label: locale === 'zh' ? y + '年' : String(y) } });
+				for (let m = 1; m <= 12; m++) {
+					group.createEl('option', { value: y + '-' + String(m).padStart(2, '0'), text: monthName(m, locale) });
+				}
+			}
+			select.value = this.month;
+			select.addEventListener('change', () => {
+				this.month = select.value;
 				void this.refresh();
-			}).open();
-		});
+			});
+		}
 		const gear = top.createEl('button', {
 			cls: 'cb-gear',
 			attr: { 'data-cb-settings': '', 'aria-label': t('设置'), type: 'button' },
 		});
 		setIcon(gear, 'settings');
 		gear.addEventListener('click', () => openSettings(this.host.app));
+
+		const tabs = content.createDiv('cb-tabbar');
+		for (const tab of ['stats', 'detail'] as const) {
+			const btn = tabs.createEl('button', {
+				cls: 'cb-tab' + (this.tab === tab ? ' is-active' : ''),
+				attr: { 'data-cb-tab': tab, type: 'button' },
+			});
+			setIcon(btn.createSpan('cb-tab-icon'), tab === 'stats' ? 'pie-chart' : 'list');
+			btn.createSpan({ cls: 'cb-tab-label', text: tab === 'stats' ? t('统计') : t('明细') });
+			btn.addEventListener('click', () => {
+				if (this.tab !== tab) {
+					this.tab = tab;
+					void this.refresh();
+				}
+			});
+		}
 
 		const page = content.createDiv('cb-page');
 		if (this.tab === 'stats') {
@@ -155,22 +197,6 @@ export class CashbookView extends ItemView {
 		setIcon(fab.createSpan('cb-fab-icon'), 'plus');
 		fab.createSpan({ text: t('记一笔') });
 		fab.addEventListener('click', () => this.host.openAddModal());
-
-		const tabs = content.createDiv('cb-tabbar');
-		for (const tab of ['stats', 'detail'] as const) {
-			const btn = tabs.createEl('button', {
-				cls: 'cb-tab' + (this.tab === tab ? ' is-active' : ''),
-				attr: { 'data-cb-tab': tab, type: 'button' },
-			});
-			setIcon(btn.createSpan('cb-tab-icon'), tab === 'stats' ? 'pie-chart' : 'list');
-			btn.createSpan({ cls: 'cb-tab-label', text: tab === 'stats' ? t('统计') : t('明细') });
-			btn.addEventListener('click', () => {
-				if (this.tab !== tab) {
-					this.tab = tab;
-					void this.refresh();
-				}
-			});
-		}
 	}
 
 	private async switchLedger(ledger: string): Promise<void> {

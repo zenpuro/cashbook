@@ -10,8 +10,8 @@
 	box-sizing: border-box;
 }
 
-/* Obsidian mobile floats .mobile-toolbar over the view bottom; view.ts measures
-   it into --cb-bottom-inset so the tab bar and FAB stay reachable. */
+/* Obsidian mobile floats .mobile-navbar / .mobile-toolbar over the view bottom;
+   view.ts measures them into --cb-bottom-inset so the FAB stays reachable. */
 .is-mobile .cb-view {
 	padding-bottom: var(--cb-bottom-inset, 0px);
 }
@@ -38,6 +38,11 @@
 	flex: 1;
 	min-width: 0;
 	min-height: 44px;
+}
+
+.cb-month-select {
+	min-height: 44px;
+	max-width: 45%;
 }
 
 .cb-month-label {
@@ -466,7 +471,7 @@
 .cb-fab {
 	position: absolute;
 	right: 16px;
-	bottom: 76px;
+	bottom: 16px;
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -483,7 +488,7 @@
 }
 
 .is-mobile .cb-fab {
-	bottom: calc(76px + var(--cb-bottom-inset, 0px));
+	bottom: calc(16px + var(--cb-bottom-inset, 0px));
 }
 
 .cb-fab:hover {
@@ -496,7 +501,7 @@
 
 .cb-tabbar {
 	display: flex;
-	border-top: 1px solid var(--background-modifier-border);
+	border-bottom: 1px solid var(--background-modifier-border);
 	background: var(--background-primary);
 }
 
@@ -540,7 +545,8 @@
 	padding: 0;
 }
 
-.cb-modal.cb-modal-income .cb-key-confirm {
+.cb-modal.cb-modal-income .cb-key-confirm,
+.cb-modal.cb-modal-income .cb-confirm {
 	background: var(--cb-income, #3eaf6e);
 }
 
@@ -548,7 +554,8 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 12px 16px 0;
+	/* Right clearance keeps the date button clear of the host .modal-close-button. */
+	padding: 12px 64px 0 16px;
 }
 
 .cb-kind-btn {
@@ -619,6 +626,14 @@
 	font-weight: var(--font-bold);
 	font-variant-numeric: tabular-nums;
 	overflow-wrap: anywhere;
+}
+
+.cb-amount-input {
+	display: block;
+	width: 100%;
+	min-height: 44px;
+	font-size: 17px;
+	font-variant-numeric: tabular-nums;
 }
 
 .cb-grid {
@@ -710,6 +725,13 @@
 	color: var(--text-muted);
 }
 
+.cb-note-inline {
+	display: block;
+	width: calc(100% - 32px);
+	min-height: 44px;
+	margin: 0 16px 12px;
+}
+
 .cb-note-input {
 	display: block;
 	width: calc(100% - 32px);
@@ -788,6 +810,24 @@
 	opacity: 0.6;
 }
 
+.cb-confirm {
+	display: block;
+	width: calc(100% - 32px);
+	min-height: 44px;
+	margin: 0 16px 16px;
+	border: none;
+	box-shadow: none;
+	border-radius: var(--radius-m);
+	background: var(--cb-expense, #f2994a);
+	color: var(--text-on-accent);
+	font-weight: var(--font-semibold);
+	cursor: pointer;
+}
+
+.cb-confirm:disabled {
+	opacity: 0.6;
+}
+
 /* Icon picker (settings modal) */
 
 .cb-icon-grid {
@@ -834,31 +874,14 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 12px 16px 0;
+	/* Right clearance keeps the title clear of the host .modal-close-button. */
+	padding: 12px 64px 0 16px;
 }
 
 .cb-sheet-title {
 	font-size: 17px;
 	font-weight: var(--font-semibold);
 	color: var(--text-normal);
-}
-
-.cb-sheet-close {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 44px;
-	height: 44px;
-	background: transparent;
-	border: none;
-	box-shadow: none;
-	color: var(--text-muted);
-	cursor: pointer;
-}
-
-.cb-sheet-close svg {
-	width: 20px;
-	height: 20px;
 }
 
 .cb-sheet-actions {
@@ -911,6 +934,7 @@
 	overflow-y: auto;
 	scroll-snap-type: y mandatory;
 	scrollbar-width: none;
+	mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
 }
 
 .cb-wheel-col::-webkit-scrollbar {
@@ -1017,43 +1041,29 @@
 	min-height: 56px;
 }
 
-/* Settings: one line per row on phones; Obsidian mobile stacks info over a
-   full-width control by default, which wastes the whole screen. */
+/* Mobile entry sheet: unselected chips and category icons are transparent
+   (WeChat reference); selected stays solid accent. The .is-mobile prefix also
+   outranks Obsidian's button:not(.clickable-icon) background. */
 
-.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) {
-	flex-direction: row;
-	align-items: center;
+.is-mobile .cb-kind-btn {
+	background: transparent;
 }
 
-.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) .setting-item-info {
-	flex: 1;
-	min-width: 0;
+.is-mobile .cb-cell,
+.is-mobile .cb-note-open {
+	background: transparent;
 }
 
-.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) .setting-item-control {
-	flex: none;
+.is-mobile .cb-kind-btn[data-cb-kind='expense'].is-active {
+	background: var(--cb-expense, #f2994a);
+	color: var(--text-on-accent);
 }
 
-.is-mobile [data-cb-section] .setting-item-name {
-	font-size: 15px;
+.is-mobile .cb-kind-btn[data-cb-kind='income'].is-active {
+	background: var(--cb-income, #3eaf6e);
+	color: var(--text-on-accent);
 }
 
-.is-mobile [data-cb-section] .setting-item-description {
-	font-size: 12px;
-}
-
-.is-mobile [data-cb-section] .setting-item-control input[type='text'] {
-	width: 140px;
-}
-
-.is-mobile [data-cb-section] .setting-item-control input[type='color'] {
-	width: 44px;
-	height: 28px;
-	padding: 0;
-}
-
-.is-mobile [data-cb-section] .setting-item-control button {
-	min-height: 32px;
-	padding: 4px 8px;
-	font-size: 12px;
+.is-mobile .cb-cell-icon {
+	background: transparent;
 }

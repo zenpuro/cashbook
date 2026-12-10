@@ -1,4 +1,4 @@
-import { Notice, setIcon } from 'obsidian';
+import { Notice, Platform, setIcon } from 'obsidian';
 import type { CashbookHost } from '../contracts';
 import { formatAmount } from '../data/amount';
 import { dayLabel, isValidDay, nowTimeStr, todayStr } from '../dates';
@@ -62,6 +62,7 @@ export class AddModal extends SheetModal {
 
 	protected renderSheet(contentEl: HTMLElement): void {
 		const { modalEl } = this;
+		const mobile = Platform.isMobile;
 		let kind: Kind = this.prefill?.kind ?? (this.prefill?.amount != null ? kindOf(this.prefill.amount) : 'expense');
 		let expr = this.prefill?.amount != null ? formatAmount(this.prefill.amount) : '';
 		let category = this.prefill?.category ?? '';
@@ -124,15 +125,29 @@ export class AddModal extends SheetModal {
 		});
 
 		const amountBox = contentEl.createDiv('cb-amount-box');
-		const exprEl = amountBox.createDiv({ cls: 'cb-expr', attr: { 'data-cb-expr': '' } });
+		const exprEl = mobile ? amountBox.createDiv({ cls: 'cb-expr', attr: { 'data-cb-expr': '' } }) : null;
 		const amountEl = amountBox.createDiv({ cls: 'cb-amount', attr: { 'data-cb-amount': '' } });
 		const refreshAmount = (): void => {
-			exprEl.textContent = expr;
+			if (exprEl) exprEl.textContent = expr;
 			const value = evaluateExpression(expr);
 			amountEl.textContent = value !== null ? formatAmount(value) : expr === '' ? '0.00' : expr;
 			amountEl.toggleClass('cb-expense', kind === 'expense');
 			amountEl.toggleClass('cb-income', kind === 'income');
 		};
+		if (!mobile) {
+			const input = amountBox.createEl('input', {
+				cls: 'cb-amount-input',
+				type: 'text',
+				value: expr,
+				placeholder: '0.00',
+				attr: { 'data-cb-amount-input': '', inputmode: 'decimal', 'aria-label': t('请输入有效金额') },
+			});
+			input.addEventListener('input', () => {
+				expr = input.value;
+				refreshAmount();
+				disarm();
+			});
+		}
 
 		const gridEl = contentEl.createDiv('cb-grid');
 		this.refreshGrid = (): void => {
@@ -157,21 +172,40 @@ export class AddModal extends SheetModal {
 			}
 		};
 
-		const noteBtn = contentEl.createEl('button', {
-			cls: 'cb-note-open',
-			attr: { 'data-cb-note-open': '', type: 'button' },
-		});
-		noteBtn.addEventListener('click', () => {
-			new NoteSheet(this.host.app, note, (value) => {
-				note = value;
-				this.syncText?.();
+		let noteBtn: HTMLButtonElement | null = null;
+		let noteInput: HTMLInputElement | null = null;
+		if (mobile) {
+			noteBtn = contentEl.createEl('button', {
+				cls: 'cb-note-open',
+				attr: { 'data-cb-note-open': '', type: 'button' },
+			});
+			noteBtn.addEventListener('click', () => {
+				new NoteSheet(this.host.app, note, (value) => {
+					note = value;
+					this.syncText?.();
+					disarm();
+				}).open();
+			});
+		} else {
+			const input = contentEl.createEl('input', {
+				cls: 'cb-note-inline',
+				type: 'text',
+				value: note,
+				attr: { 'data-cb-note-input': '', 'aria-label': t('添加备注') },
+			});
+			noteInput = input;
+			input.addEventListener('input', () => {
+				note = input.value;
 				disarm();
-			}).open();
-		});
+			});
+		}
 		this.syncText = (): void => {
 			dateText.textContent = dayLabel(day, getLocale());
-			noteBtn.textContent = note || t('添加备注');
-			noteBtn.toggleClass('is-placeholder', note === '');
+			if (noteBtn) {
+				noteBtn.textContent = note || t('添加备注');
+				noteBtn.toggleClass('is-placeholder', note === '');
+			}
+			if (noteInput) noteInput.placeholder = t('添加备注');
 		};
 
 		if (loc) {
@@ -200,34 +234,43 @@ export class AddModal extends SheetModal {
 			});
 		}
 
-		const keypad = contentEl.createDiv('cb-keypad');
-		const keys: Array<[string, string]> = [
-			['7', '7'], ['8', '8'], ['9', '9'], ['back', ''],
-			['4', '4'], ['5', '5'], ['6', '6'], ['div', '÷'],
-			['1', '1'], ['2', '2'], ['3', '3'], ['mul', '×'],
-			['.', '.'], ['0', '0'], ['sub', '−'], ['add', '+'],
-		];
-		for (const [key, label] of keys) {
-			const btn = keypad.createEl('button', {
-				cls: 'cb-key',
-				text: label,
-				attr: { 'data-cb-key': key, type: 'button' },
-			});
-			if (key === 'back') {
-				setIcon(btn, 'delete');
-				btn.setAttribute('aria-label', t('退格'));
+		let confirmBtn: HTMLButtonElement;
+		if (mobile) {
+			const keypad = contentEl.createDiv('cb-keypad');
+			const keys: Array<[string, string]> = [
+				['7', '7'], ['8', '8'], ['9', '9'], ['back', ''],
+				['4', '4'], ['5', '5'], ['6', '6'], ['div', '÷'],
+				['1', '1'], ['2', '2'], ['3', '3'], ['mul', '×'],
+				['.', '.'], ['0', '0'], ['sub', '−'], ['add', '+'],
+			];
+			for (const [key, label] of keys) {
+				const btn = keypad.createEl('button', {
+					cls: 'cb-key',
+					text: label,
+					attr: { 'data-cb-key': key, type: 'button' },
+				});
+				if (key === 'back') {
+					setIcon(btn, 'delete');
+					btn.setAttribute('aria-label', t('退格'));
+				}
+				btn.addEventListener('click', () => {
+					expr = pressKey(expr, key);
+					refreshAmount();
+					disarm();
+				});
 			}
-			btn.addEventListener('click', () => {
-				expr = pressKey(expr, key);
-				refreshAmount();
-				disarm();
+			confirmBtn = keypad.createEl('button', {
+				cls: 'cb-key-confirm',
+				text: t('确定'),
+				attr: { 'data-cb-key': 'confirm', type: 'button' },
+			});
+		} else {
+			confirmBtn = contentEl.createEl('button', {
+				cls: 'cb-confirm',
+				text: t('确定'),
+				attr: { 'data-cb-confirm': '', type: 'button' },
 			});
 		}
-		const confirmBtn = keypad.createEl('button', {
-			cls: 'cb-key-confirm',
-			text: t('确定'),
-			attr: { 'data-cb-key': 'confirm', type: 'button' },
-		});
 		confirmBtn.addEventListener('click', () => {
 			void (async () => {
 				if (saving) return;
@@ -249,7 +292,7 @@ export class AddModal extends SheetModal {
 					time,
 					category,
 					amount: kind === 'expense' ? cents(0 - value) : value,
-					note,
+					note: note.trim(),
 				};
 				saving = true;
 				confirmBtn.disabled = true;
