@@ -4,7 +4,7 @@ import { monthLabel, monthOf, todayStr } from '../dates';
 import { getLocale, t } from '../i18n';
 import type { Kind, LocatedTxn } from '../model';
 import { renderDetailPage } from './detail-page';
-import { DayPickerSheet, MonthPickerSheet } from './sheet';
+import { MonthGridSheet, MonthPickerSheet } from './sheet';
 import { renderStatsPage } from './stats-page';
 
 export const VIEW_TYPE_CASHBOOK = 'cashbook-view';
@@ -122,11 +122,8 @@ export class CashbookView extends ItemView {
 					void this.refresh();
 				}).open();
 			} else {
-				// The calendar opens on the view month; today marks the cell when it falls inside.
-				const today = todayStr();
-				const day = monthOf(today) === this.month ? today : this.month + '-01';
-				new DayPickerSheet(this.host.app, day, (picked) => {
-					this.month = monthOf(picked);
+				new MonthGridSheet(this.host.app, this.month, (month) => {
+					this.month = month;
 					void this.refresh();
 				}).open();
 			}

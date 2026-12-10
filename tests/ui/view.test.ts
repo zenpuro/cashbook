@@ -3,7 +3,7 @@ import type { WorkspaceLeaf } from 'obsidian';
 import { Modal as MockModal, Platform, WorkspaceLeaf as MockLeaf } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
 import { CashbookStore } from '../../src/data/store';
-import { monthLabel, monthOf, shiftMonth, todayStr } from '../../src/dates';
+import { monthLabel, monthOf, todayStr } from '../../src/dates';
 import { cents, type Txn } from '../../src/model';
 import { CashbookView, VIEW_TYPE_CASHBOOK } from '../../src/ui/view';
 import { flush, LEDGER, makeHost, q } from './helpers';
@@ -399,7 +399,9 @@ describe('CashbookView: shell wiring', () => {
 	});
 });
 
-describe('CashbookView: desktop month calendar', () => {
+describe('CashbookView: desktop month grid', () => {
+	const YEAR = Number(MONTH.slice(0, 4));
+
 	it('renders the month label button, not a native month input', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
@@ -411,21 +413,24 @@ describe('CashbookView: desktop month calendar', () => {
 		expect(view.containerEl.querySelector('input[type="month"]')).toBeNull();
 	});
 
-	it('opens the calendar on the view month with today highlighted and next capped', async () => {
+	it('opens a month-only grid on the view year with next capped', async () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
 		q(view.containerEl, '[data-cb-month-pick]').click();
 		const sheet = lastSheet();
-		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('请选择时间');
-		expect(q(sheet.contentEl, '.cb-cal-title').textContent).toBe(monthLabel(MONTH, 'zh'));
-		expect(q(sheet.contentEl, '.cb-cal-day.is-active').getAttribute('data-cb-day-cell')).toBe(DAY);
-		expect((q(sheet.contentEl, '[data-cb-cal-next]') as HTMLButtonElement).disabled).toBe(true);
+		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('选择月份');
+		expect(q(sheet.contentEl, '.cb-cal-title').textContent).toBe(YEAR + '年');
+		expect(sheet.contentEl.querySelector('[data-cb-day-cell]')).toBeNull();
 		expect(sheet.contentEl.querySelector('[data-cb-picker-year-col]')).toBeNull();
+		const cells = [...sheet.contentEl.querySelectorAll('[data-cb-month-cell]')];
+		expect(cells.map((c) => c.textContent)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1 + '月'));
+		expect(q(sheet.contentEl, '.cb-month-cell.is-active').getAttribute('data-cb-month-cell')).toBe(MONTH);
+		expect((q(sheet.contentEl, '[data-cb-cal-next]') as HTMLButtonElement).disabled).toBe(true);
 	});
 
-	it('picking a day in a past month sets the view month and reloads', async () => {
+	it('picking a month sets the view month and reloads', async () => {
 		const { host, store } = makeHost();
-		const target = shiftMonth(MONTH, -1);
+		const target = YEAR - 1 + '-03';
 		await store.addTxn(LEDGER, txn({ day: target + '-15', amount: cents(-700), note: '' }));
 		const view = await makeView(host);
 		const getMonth = vi.spyOn(store, 'getMonth');
@@ -433,7 +438,9 @@ describe('CashbookView: desktop month calendar', () => {
 		q(view.containerEl, '[data-cb-month-pick]').click();
 		const sheet = lastSheet();
 		q(sheet.contentEl, '[data-cb-cal-prev]').click();
-		q(sheet.contentEl, '[data-cb-day-cell="' + target + '-15"]').click();
+		expect(q(sheet.contentEl, '.cb-cal-title').textContent).toBe(YEAR - 1 + '年');
+		expect((q(sheet.contentEl, '[data-cb-cal-next]') as HTMLButtonElement).disabled).toBe(false);
+		q(sheet.contentEl, '[data-cb-month-cell="' + target + '"]').click();
 		await flush();
 		expect(getMonth).toHaveBeenCalledWith(LEDGER, target);
 		expect(q(view.containerEl, '[data-cb-total="expense"]').textContent).toBe('7.00');
@@ -442,11 +449,11 @@ describe('CashbookView: desktop month calendar', () => {
 
 		// Reopening shows the view month, not today's month.
 		q(view.containerEl, '[data-cb-month-pick]').click();
-		expect(q(lastSheet().contentEl, '.cb-cal-title').textContent).toBe(monthLabel(target, 'zh'));
-		expect(q(lastSheet().contentEl, '.cb-cal-day.is-active').getAttribute('data-cb-day-cell')).toBe(target + '-01');
+		expect(q(lastSheet().contentEl, '.cb-cal-title').textContent).toBe(YEAR - 1 + '年');
+		expect(q(lastSheet().contentEl, '.cb-month-cell.is-active').getAttribute('data-cb-month-cell')).toBe(target);
 	});
 
-	it('caps the calendar at the current month mid-year', async () => {
+	it('caps at the current month mid-year and floors at 2000', async () => {
 		vi.useFakeTimers({ now: new Date('2026-05-15T12:00:00') });
 		try {
 			const { host } = makeHost();
@@ -454,9 +461,19 @@ describe('CashbookView: desktop month calendar', () => {
 			expect(q(view.containerEl, '[data-cb-month]').textContent).toContain(monthLabel('2026-05', 'zh'));
 			q(view.containerEl, '[data-cb-month-pick]').click();
 			const sheet = lastSheet();
-			expect((q(sheet.contentEl, '[data-cb-cal-next]') as HTMLButtonElement).disabled).toBe(true);
-			expect((q(sheet.contentEl, '[data-cb-day-cell="2026-05-16"]') as HTMLButtonElement).disabled).toBe(true);
-			expect((q(sheet.contentEl, '[data-cb-day-cell="2026-05-15"]') as HTMLButtonElement).disabled).toBe(false);
+			const next = q(sheet.contentEl, '[data-cb-cal-next]') as HTMLButtonElement;
+			const prev = q(sheet.contentEl, '[data-cb-cal-prev]') as HTMLButtonElement;
+			expect(next.disabled).toBe(true);
+			expect((q(sheet.contentEl, '[data-cb-month-cell="2026-06"]') as HTMLButtonElement).disabled).toBe(true);
+			expect((q(sheet.contentEl, '[data-cb-month-cell="2026-05"]') as HTMLButtonElement).disabled).toBe(false);
+
+			prev.click();
+			expect(q(sheet.contentEl, '.cb-cal-title').textContent).toBe('2025年');
+			expect(next.disabled).toBe(false);
+			expect([...sheet.contentEl.querySelectorAll('[data-cb-month-cell]')].every((c) => !(c as HTMLButtonElement).disabled)).toBe(true);
+
+			while (!prev.disabled) prev.click();
+			expect(q(sheet.contentEl, '.cb-cal-title').textContent).toBe('2000年');
 		} finally {
 			vi.useRealTimers();
 		}

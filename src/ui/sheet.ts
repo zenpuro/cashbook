@@ -33,11 +33,12 @@ export class SheetModal extends Modal {
 }
 
 const WHEEL_ITEM = 44;
+const FIRST_YEAR = 2000;
 
 /** Year range for the mobile month wheel. */
 export function pickerYears(): number[] {
 	const years: number[] = [];
-	for (let y = 2000; y <= new Date().getFullYear(); y++) years.push(y);
+	for (let y = FIRST_YEAR; y <= new Date().getFullYear(); y++) years.push(y);
 	return years;
 }
 
@@ -145,6 +146,74 @@ export class MonthPickerSheet extends SheetModal {
 			this.onPick(year + '-' + String(month).padStart(2, '0'));
 			this.close();
 		});
+	}
+}
+
+/** Desktop month picker: year nav + a 12-month grid, no day cells; future months disabled. */
+export class MonthGridSheet extends SheetModal {
+	constructor(
+		app: App,
+		private current: string,
+		private onPick: (month: string) => void,
+	) {
+		super(app, t('选择月份'));
+	}
+
+	protected renderSheet(el: HTMLElement): void {
+		const now = new Date();
+		const thisYear = now.getFullYear();
+		const thisMonth = thisYear + '-' + String(now.getMonth() + 1).padStart(2, '0');
+		let shown = Number(this.current.slice(0, 4));
+
+		const nav = el.createDiv('cb-cal-nav');
+		// aria-labels are the target years: data, not copy, so no new i18n keys.
+		const prev = nav.createEl('button', {
+			cls: 'cb-cal-nav-btn',
+			attr: { 'data-cb-cal-prev': '', type: 'button' },
+		});
+		setIcon(prev, 'chevron-left');
+		const title = nav.createDiv('cb-cal-title');
+		const next = nav.createEl('button', {
+			cls: 'cb-cal-nav-btn',
+			attr: { 'data-cb-cal-next': '', type: 'button' },
+		});
+		setIcon(next, 'chevron-right');
+		const grid = el.createDiv('cb-month-grid');
+
+		const render = (): void => {
+			const locale = getLocale();
+			title.textContent = locale === 'zh' ? shown + '年' : String(shown);
+			prev.setAttribute('aria-label', String(shown - 1));
+			next.setAttribute('aria-label', String(shown + 1));
+			prev.disabled = shown <= FIRST_YEAR;
+			next.disabled = shown >= thisYear;
+			grid.empty();
+			for (let m = 1; m <= 12; m++) {
+				const month = shown + '-' + String(m).padStart(2, '0');
+				const cell = grid.createEl('button', {
+					cls: 'cb-month-cell' + (month === this.current ? ' is-active' : ''),
+					text: monthName(m, locale),
+					attr: { 'data-cb-month-cell': month, type: 'button' },
+				});
+				if (month > thisMonth) {
+					cell.disabled = true;
+					continue;
+				}
+				cell.addEventListener('click', () => {
+					this.onPick(month);
+					this.close();
+				});
+			}
+		};
+		prev.addEventListener('click', () => {
+			shown--;
+			render();
+		});
+		next.addEventListener('click', () => {
+			shown++;
+			render();
+		});
+		render();
 	}
 }
 
