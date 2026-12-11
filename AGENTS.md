@@ -27,4 +27,3 @@ Obsidian 零门槛记账插件：3 秒记一笔（计算器键盘），人可读
 - git tag 与 `manifest.json` 的 `version` 一致，不带 `v` 前缀
 - 金额一律整数分（`Cents` 品牌类型），禁止浮点元参与运算
 - 所有 UI 文案走 `t('中文')`，英文词典在 `src/i18n-en.ts`
-- 临时验证产物写 `D:\repo\zenpuro\home\temp\`，不污染用户真实 vault
