@@ -1830,29 +1830,8 @@
 	padding: 8px 4px 24px;
 }
 
-body:not(.is-mobile) .cb-settings {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 18px;
-	align-items: start;
-}
-
-body:not(.is-mobile) .cb-settings [data-cb-section='general'] {
-	grid-column: 1;
-}
-
-body:not(.is-mobile) .cb-settings [data-cb-section='colors'] {
-	grid-column: 1;
-}
-
-body:not(.is-mobile) .cb-settings [data-cb-section='ledgers'] {
-	grid-column: 2;
-	grid-row: 1 / span 2;
-}
-
-body:not(.is-mobile) .cb-settings [data-cb-section='categories'] {
-	grid-column: 1 / -1;
-}
+/* Desktop and mobile alike: sections stack in one column, each card spans
+   the full settings width (no multi-column grid). */
 
 .cb-settings [data-cb-section] {
 	background: var(--cb-card);
