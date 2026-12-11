@@ -496,6 +496,7 @@ export class Setting {
 
 	addDropdown(cb: (component: never) => unknown): this {
 		const selectEl = createEl('select');
+		selectEl.addClass('dropdown');
 		let changeCb: ((value: string) => unknown) | null = null;
 		const component = baseComponent({
 			selectEl,

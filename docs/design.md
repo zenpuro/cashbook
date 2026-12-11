@@ -118,7 +118,7 @@ CSS：`.is-mobile .cb-sheet-container { align-items: flex-end; padding: 0 }`，`
 - `CashbookSettingTab extends PluginSettingTab`，构造 `(app: App, host: CashbookHost)`。分区：
   1. 通用：语言（auto/zh/en，改后 setLocale + host.refreshAll）、数据根目录（文本框+应用按钮；调 store.migrateRoot，成功后改 settings.rootDir 并 saveSettings；失败 Notice 报错且不改设置）。
   2. 账本：列表（非活跃行有「切换」文本按钮；活跃账本名称旁是 `.cb-badge`「活跃」胶囊，**无描述文字**；改名/删除是 icon 按钮 `pencil` / `trash-2`（`.cb-icon-btn`，文案走 tooltip），删除需确认（armed = mod-warning + tooltip「确认删除」）且至少保留一个）、新增账本（名称校验：非空、不含路径分隔符、不重名）。新账本 categories 用 presetCategories() 初始化（纯隔离）。改名走通用 `RenameModal(app, title, initial, onSubmit)`（extends SheetModal，onSubmit 返回 boolean | Promise<boolean>，拒绝时保持打开）：调 store.renameLedger，成功后同步 settings.ledgers 条目、categories key 迁移、activeLedger 若指向旧名则更新，persist。分类改名复用同一 RenameModal。
-  3. 颜色：支出/收入两行 = `.cb-hex` 大写 hex 文本（随 picker 实时同步）+ addColorPicker 色块，默认 #F2994A / #3EAF6E，改后 saveSettings + refreshAll。
+  3. 颜色：支出/收入两行 = `.cb-hex` 大写 hex 文本（随 picker 实时同步）+ addColorPicker 色块，默认 #F2994A / #3EAF6E，改后 saveSettings + refreshAll。色块扁平：input 无边框，`::-webkit-color-swatch` 填满、无内阴影（压过宿主 `--swatch-shadow` 及 hover/focus 环）。语言 select 自绘单 chevron：`.cb-settings select.dropdown`（0,2,1）压过宿主 1.15 的 `.dropdown` / `.theme-dark .dropdown` 双箭头 background-image，暗色下不再出现杂乱箭头。
   4. 分类管理（当前活跃账本，标题无描述文字）：支出/收入切换 = 标题行右侧 `.cb-seg` segmented control（胶囊容器，active 段按语义色 exp/inc-soft 着色，`.is-active`）；列表显示 icon+名称，自定义分类可改名/换图标/删除（预设不可删可换图标）；新增自定义分类（名称+图标，id 用 `custom-<时间戳>`）；图标选择器弹窗 `IconPickerModal extends SheetModal`，从 src/icons.ts 的 curated lucide 表（≥48 个，覆盖消费/收入场景）网格挑选。
 - `src/i18n-en.ts`：扫描 src/ 全部 `t('…')` 调用点，补全 EN 词典。测试：遍历源码提取 key，断言无遗漏（读文件用 node:fs，tests 里允许）。
 - 分类显示名：zh 用 name，en 用 nameEn || name（写一个本地 helper，不改共享文件）。

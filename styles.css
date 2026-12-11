@@ -1916,6 +1916,29 @@ body:not(.is-mobile) .cb-settings [data-cb-section='categories'] {
 	box-shadow: 0 0 0 2px var(--cb-accent-soft), 0 0 0 3px var(--cb-accent);
 }
 
+/* Obsidian 1.15 paints .dropdown's own up/down chevrons via background-image;
+   .theme-dark .dropdown (0,2,0) outranks .cb-settings select (0,1,1), so dark
+   mode showed stray arrows over the label. Take over the decoration with a
+   single chevron at higher specificity. */
+.cb-settings select.dropdown {
+	appearance: none;
+	background: var(--cb-card-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%236e6a7c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;
+	background-size: 14px 14px;
+	background-blend-mode: normal;
+	padding-right: 30px;
+	border-style: none;
+	border-width: 0;
+	box-shadow: none;
+}
+
+.theme-dark .cb-settings select.dropdown {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%239aa3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+.cb-settings select.dropdown:focus {
+	box-shadow: 0 0 0 2px var(--cb-accent-soft), 0 0 0 3px var(--cb-accent);
+}
+
 .cb-settings button {
 	background: var(--cb-accent-soft);
 	color: var(--cb-accent);
@@ -2047,15 +2070,36 @@ body:not(.is-mobile) .cb-settings .setting-item-control input[data-cb-root] {
 	min-width: 110px;
 }
 
+/* Flat swatch: no input border, and cancel the host's inset swatch ring
+   (--swatch-shadow) including its hover/focus variants. */
 .cb-settings input[type='color'] {
 	width: 34px;
 	height: 34px;
 	border-radius: 10px;
-	border: 1px solid var(--cb-line);
+	border-style: none;
+	border-width: 0;
 	padding: 0;
 	background: none;
 	overflow: hidden;
 	cursor: pointer;
+}
+
+.cb-settings input[type='color']::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+
+.cb-settings input[type='color']::-webkit-color-swatch {
+	border: none;
+	box-shadow: none;
+	border-radius: 10px;
+	width: 100%;
+	height: 100%;
+}
+
+.cb-settings input[type='color']:hover::-webkit-color-swatch,
+.cb-settings input[type='color']:focus::-webkit-color-swatch,
+.cb-settings input[type='color']:focus-visible::-webkit-color-swatch {
+	box-shadow: none;
 }
 
 .cb-settings .cb-cicon {

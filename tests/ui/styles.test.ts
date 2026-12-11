@@ -120,6 +120,13 @@ describe('desktop settings rows', () => {
 				expect(cs.borderTopStyle).toBe('solid');
 			}
 		}
+		// Flat controls: zero border width on the color swatch and the language
+		// select (cssstyle misreports border-style, width is the honest check).
+		expect(getComputedStyle(q(tab.containerEl, '[data-cb-color="expense"]')).borderWidth).toBe('0px');
+		const select = q(tab.containerEl, '[data-cb-section="general"] select');
+		expect(select.hasClass('dropdown')).toBe(true);
+		expect(getComputedStyle(select).borderWidth).toBe('0px');
+		expect(getComputedStyle(select).appearance).toBe('none');
 	});
 });
 
