@@ -460,6 +460,17 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* Desktop donut: no center text, callout labels around the ring need the
+   full panel width (viewBox 104x46 vs mobile's 42x42). */
+.cb-donut.cb-donut-wide {
+	width: 100%;
+	max-width: 400px;
+}
+
+.cb-donut-callout {
+	font-variant-numeric: tabular-nums;
+}
+
 /* Stats: category rank rows */
 
 .cb-bars {
