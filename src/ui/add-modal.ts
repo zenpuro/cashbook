@@ -274,6 +274,11 @@ export class AddModal extends SheetModal {
 					disarm();
 				});
 			}
+			// Edit mode: delete sits left of confirm on the keypad's last row.
+			if (deleteBtn) {
+				keypad.addClass('has-delete');
+				keypad.appendChild(deleteBtn);
+			}
 			confirmBtn = keypad.createEl('button', {
 				cls: 'cb-key-confirm',
 				text: t('确定'),

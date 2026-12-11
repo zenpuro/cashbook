@@ -10,7 +10,7 @@ export const EN: Record<string, string> = {
 	数据目录迁移失败: 'Failed to move the data folder',
 	数据目录已迁移: 'Data folder moved',
 	账本: 'Ledgers',
-	当前账本: 'Active ledger',
+	活跃: 'Active',
 	切换: 'Switch',
 	删除: 'Delete',
 	确认删除: 'Confirm delete',

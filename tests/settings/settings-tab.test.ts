@@ -22,6 +22,31 @@ describe('section markers', () => {
 	});
 });
 
+describe('settings chrome', () => {
+	it('marks the active ledger with a badge instead of description text', () => {
+		const { container } = makeTab({
+			ledgers: ['默认账本', '旅行'],
+			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
+		});
+		const active = q(container, '[data-cb-ledger-row="默认账本"]');
+		expect(q(active, '.cb-badge').textContent).toBe('活跃');
+		expect(q(active, '.setting-item-description').textContent).toBe('');
+		const other = q(container, '[data-cb-ledger-row="旅行"]');
+		expect(other.querySelector('.cb-badge')).toBeNull();
+	});
+
+	it('renders the kind toggle inside the categories heading, without description text', () => {
+		const { container } = makeTab();
+		const heading = q(container, '[data-cb-section="categories"] .setting-item-heading');
+		expect(q(heading, '.setting-item-description').textContent).toBe('');
+		expect(q(heading, '.cb-seg [data-cb-cat-kind="expense"]').hasClass('is-active')).toBe(true);
+		q(heading, '[data-cb-cat-kind="income"]').click();
+		const rerendered = q(container, '[data-cb-section="categories"] .setting-item-heading');
+		expect(q(rerendered, '.cb-seg [data-cb-cat-kind="income"]').hasClass('is-active')).toBe(true);
+		expect(q(rerendered, '.cb-seg [data-cb-cat-kind="expense"]').hasClass('is-active')).toBe(false);
+	});
+});
+
 describe('data root migration', () => {
 	it('moves the vault folder and updates settings on success', async () => {
 		const { vault, settings, host, container } = makeTab();
@@ -104,11 +129,11 @@ describe('ledger management', () => {
 			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
 		});
 		await vault.create('Cashbook/旅行/2026-12.md', 'x');
-		const remove = button(q(container, '[data-cb-ledger-row="旅行"]'), '删除');
+		const remove = q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-delete]');
 		remove.click();
 		await flush();
 		expect(settings.ledgers).toEqual(['默认账本', '旅行']);
-		expect(remove.textContent).toBe('确认删除');
+		expect(remove.getAttribute('aria-label')).toBe('确认删除');
 		remove.click();
 		await flush();
 		expect(settings.ledgers).toEqual(['默认账本']);
@@ -122,7 +147,7 @@ describe('ledger management', () => {
 			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
 			activeLedger: '旅行',
 		});
-		const remove = button(q(container, '[data-cb-ledger-row="旅行"]'), '删除');
+		const remove = q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-delete]');
 		remove.click();
 		remove.click();
 		await flush();
@@ -131,7 +156,7 @@ describe('ledger management', () => {
 
 	it('refuses to delete the last ledger', async () => {
 		const { settings, container } = makeTab();
-		const remove = button(container, '删除');
+		const remove = q(container, '[data-cb-ledger-delete]');
 		remove.click();
 		remove.click();
 		await flush();
@@ -144,7 +169,7 @@ describe('ledger rename', () => {
 	it('renames the default ledger, moving its folder and migrating settings', async () => {
 		const { vault, settings, host, container } = makeTab();
 		await vault.create('Cashbook/默认账本/2026-12.md', 'x');
-		button(q(container, '[data-cb-ledger-row="默认账本"]'), '改名').click();
+		q(container, '[data-cb-ledger-row="默认账本"] [data-cb-ledger-rename]').click();
 		const modal = lastModal();
 		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '家用');
 		button(modal.contentEl, '保存').click();
@@ -164,7 +189,7 @@ describe('ledger rename', () => {
 			ledgers: ['默认账本', '旅行'],
 			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
 		});
-		button(q(container, '[data-cb-ledger-row="旅行"]'), '改名').click();
+		q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-rename]').click();
 		const modal = lastModal();
 		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '出差');
 		button(modal.contentEl, '保存').click();
@@ -181,7 +206,7 @@ describe('ledger rename', () => {
 		['a\\b', '账本名称不能包含路径分隔符'],
 	])('rejects invalid ledger name %j and keeps the modal open', async (name, notice) => {
 		const { settings, container } = makeTab({ ledgers: ['默认账本', '旅行'] });
-		button(q(container, '[data-cb-ledger-row="旅行"]'), '改名').click();
+		q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-rename]').click();
 		const modal = lastModal();
 		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), name);
 		button(modal.contentEl, '保存').click();
@@ -196,7 +221,7 @@ describe('ledger rename', () => {
 			ledgers: ['默认账本', '旅行'],
 			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
 		});
-		button(q(container, '[data-cb-ledger-row="旅行"]'), '改名').click();
+		q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-rename]').click();
 		const modal = lastModal();
 		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '默认账本');
 		button(modal.contentEl, '保存').click();
@@ -209,7 +234,7 @@ describe('ledger rename', () => {
 	it('warns and keeps the modal open when the target folder exists in the vault', async () => {
 		const { vault, settings, container } = makeTab();
 		await vault.create('Cashbook/旧账/note.md', 'x');
-		button(q(container, '[data-cb-ledger-row="默认账本"]'), '改名').click();
+		q(container, '[data-cb-ledger-row="默认账本"] [data-cb-ledger-rename]').click();
 		const modal = lastModal();
 		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '旧账');
 		button(modal.contentEl, '保存').click();
@@ -222,7 +247,7 @@ describe('ledger rename', () => {
 
 	it('saving the same name closes without persisting', async () => {
 		const { settings, host, container } = makeTab();
-		button(q(container, '[data-cb-ledger-row="默认账本"]'), '改名').click();
+		q(container, '[data-cb-ledger-row="默认账本"] [data-cb-ledger-rename]').click();
 		const modal = lastModal();
 		button(modal.contentEl, '保存').click();
 		await flush();
@@ -237,9 +262,13 @@ describe('colors', () => {
 		const { settings, host, container } = makeTab();
 		expect(settings.expenseColor).toBe('#F2994A');
 		expect(settings.incomeColor).toBe('#3EAF6E');
+		const expenseRow = q(container, '[data-cb-color="expense"]').closest('.setting-item');
+		if (!expenseRow) throw new Error('missing expense color row');
+		expect(q(expenseRow, '.cb-hex').textContent).toBe('#F2994A');
 		fireChange(q<HTMLInputElement>(container, '[data-cb-color="expense"]'), '#123456');
 		await flush();
 		expect(settings.expenseColor).toBe('#123456');
+		expect(q(expenseRow, '.cb-hex').textContent).toBe('#123456');
 		fireChange(q<HTMLInputElement>(container, '[data-cb-color="income"]'), '#654321');
 		await flush();
 		expect(settings.incomeColor).toBe('#654321');

@@ -564,9 +564,18 @@ export class Setting {
 				setIcon(buttonEl, icon);
 				return component;
 			},
-			setCta: () => component,
-			setWarning: () => component,
-			setTooltip: () => component,
+			setCta: () => {
+				buttonEl.addClass('mod-cta');
+				return component;
+			},
+			setWarning: () => {
+				buttonEl.addClass('mod-warning');
+				return component;
+			},
+			setTooltip: (tooltip: string) => {
+				buttonEl.setAttribute('aria-label', tooltip);
+				return component;
+			},
 			onClick: (fn: () => unknown) => {
 				clickCb = fn;
 				return component;

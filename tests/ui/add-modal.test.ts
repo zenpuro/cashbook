@@ -218,6 +218,11 @@ describe('AddModal: edit mode', () => {
 		const modal = openModal(host, { ...txn });
 		const del = q(modal.modalEl, '[data-cb-delete]');
 		expect(del.textContent).toBe('删除');
+		// Delete shares the keypad's last row, immediately left of confirm.
+		const keypad = q(modal.modalEl, '.cb-keypad');
+		expect(keypad.hasClass('has-delete')).toBe(true);
+		expect(del.parentElement).toBe(keypad);
+		expect(del.nextElementSibling).toBe(q(modal.modalEl, '[data-cb-key="confirm"]'));
 
 		del.click();
 		expect(del.hasAttribute('data-cb-delete-confirm')).toBe(true);

@@ -63,6 +63,9 @@ export class CashbookSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 		containerEl.addClass('cb-settings');
+		const { settings } = this.host;
+		containerEl.style.setProperty('--cb-expense', settings.expenseColor);
+		containerEl.style.setProperty('--cb-income', settings.incomeColor);
 		this.renderGeneral(this.section(containerEl, 'general'));
 		this.renderLedgers(this.section(containerEl, 'ledgers'));
 		this.renderColors(this.section(containerEl, 'colors'));
@@ -140,7 +143,7 @@ export class CashbookSettingTab extends PluginSettingTab {
 			const row = new Setting(el).setName(ledger);
 			row.settingEl.setAttribute('data-cb-ledger-row', ledger);
 			if (ledger === settings.activeLedger) {
-				row.setDesc(t('当前账本'));
+				row.nameEl.createSpan({ cls: 'cb-badge', text: t('活跃') });
 			} else {
 				row.addButton((button) =>
 					button.setButtonText(t('切换')).onClick(async () => {
@@ -152,7 +155,8 @@ export class CashbookSettingTab extends PluginSettingTab {
 			}
 			row.addButton((button) => {
 				button.buttonEl.setAttribute('data-cb-ledger-rename', '');
-				button.setButtonText(t('改名')).onClick(() => {
+				button.buttonEl.addClass('cb-icon-btn');
+				button.setIcon('pencil').setTooltip(t('改名')).onClick(() => {
 					new RenameModal(this.app, t('重命名账本'), ledger, async (name) => {
 						if (!name) {
 							new Notice(t('账本名称不能为空'));
@@ -185,14 +189,16 @@ export class CashbookSettingTab extends PluginSettingTab {
 			});
 			row.addButton((button) => {
 				let armed = false;
-				button.setButtonText(t('删除')).onClick(async () => {
+				button.buttonEl.setAttribute('data-cb-ledger-delete', '');
+				button.buttonEl.addClass('cb-icon-btn', 'cb-icon-danger');
+				button.setIcon('trash-2').setTooltip(t('删除')).onClick(async () => {
 					if (settings.ledgers.length <= 1) {
 						new Notice(t('至少保留一个账本'));
 						return;
 					}
 					if (!armed) {
 						armed = true;
-						button.setButtonText(t('确认删除')).setWarning();
+						button.setTooltip(t('确认删除')).setWarning();
 						return;
 					}
 					try {
@@ -256,8 +262,13 @@ export class CashbookSettingTab extends PluginSettingTab {
 		] as const;
 		for (const color of colors) {
 			const setting = new Setting(el).setName(color.label);
+			const hex = setting.controlEl.createSpan({
+				cls: 'cb-hex',
+				text: settings[color.key].toUpperCase(),
+			});
 			setting.addColorPicker((picker) => {
 				picker.setValue(settings[color.key]).onChange(async (value) => {
+					hex.textContent = value.toUpperCase();
 					settings[color.key] = value;
 					await this.host.saveSettings();
 					this.host.refreshAll();
@@ -272,21 +283,19 @@ export class CashbookSettingTab extends PluginSettingTab {
 	private renderCategories(el: HTMLElement): void {
 		const { settings } = this.host;
 		const categories = settings.categories[settings.activeLedger];
-		new Setting(el)
-			.setName(t('分类管理'))
-			.setDesc(t('当前账本') + ': ' + settings.activeLedger)
-			.setHeading();
+		const heading = new Setting(el).setName(t('分类管理')).setHeading();
 
-		const toggle = new Setting(el);
+		const seg = heading.controlEl.createDiv('cb-seg');
 		for (const kind of ['expense', 'income'] as const) {
-			toggle.addButton((button) => {
-				button.buttonEl.setAttribute('data-cb-cat-kind', kind);
-				button.setButtonText(kind === 'expense' ? t('支出') : t('收入'));
-				if (kind === this.categoryKind) button.setCta();
-				button.onClick(() => {
-					this.categoryKind = kind;
-					this.display();
-				});
+			const btn = seg.createEl('button', {
+				cls: 'cb-seg-' + kind,
+				text: kind === 'expense' ? t('支出') : t('收入'),
+			});
+			btn.setAttribute('data-cb-cat-kind', kind);
+			if (kind === this.categoryKind) btn.addClass('is-active');
+			btn.addEventListener('click', () => {
+				this.categoryKind = kind;
+				this.display();
 			});
 		}
 

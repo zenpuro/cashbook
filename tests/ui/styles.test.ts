@@ -35,10 +35,11 @@ describe('mobile category grid', () => {
 		modal.open();
 		const grid = q(modal.modalEl, '.cb-grid');
 		const before = getComputedStyle(grid);
-		expect(before.height).toBe('168px');
+		expect(before.height).toBe('196px');
 		expect(before.maxHeight).toBe('none');
 		expect(before.overflowY).toBe('auto');
-		expect(getComputedStyle(q(grid, '.cb-cell')).height).toBe('68px');
+		expect(before.flexShrink).toBe('0');
+		expect(getComputedStyle(q(grid, '.cb-cell')).height).toBe('76px');
 
 		q(modal.modalEl, '[data-cb-kind="income"]').click();
 		const after = getComputedStyle(grid);
@@ -93,6 +94,32 @@ describe('mobile settings rows', () => {
 		);
 		expect(names).toContain('语言');
 		expect(names).toContain('数据根目录');
+	});
+});
+
+describe('desktop settings rows', () => {
+	it('lays every item out as one row with divider lines and no card chrome', () => {
+		Platform.isMobile = false;
+		document.body.removeClass('is-mobile');
+		const { host } = makeHost();
+		const tab = new CashbookSettingTab(host.app, host as unknown as CashbookHost & Plugin);
+		tab.display();
+		document.body.appendChild(tab.containerEl);
+
+		const items = [...tab.containerEl.querySelectorAll('[data-cb-section] .setting-item')];
+		expect(items.length).toBeGreaterThan(0);
+		for (const item of items) {
+			const cs = getComputedStyle(item);
+			expect(cs.flexDirection).toBe('row');
+			expect(cs.alignItems).toBe('center');
+			expect(cs.borderRadius).toBe('0');
+			expect(cs.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+			expect(getComputedStyle(q(item, '.setting-item-info')).flexGrow).toBe('1');
+			if (!item.hasClass('setting-item-heading')) {
+				expect(cs.borderTopWidth).toBe('1px');
+				expect(cs.borderTopStyle).toBe('solid');
+			}
+		}
 	});
 });
 

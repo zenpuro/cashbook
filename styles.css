@@ -840,6 +840,12 @@
 	flex-direction: column;
 }
 
+/* The sheet scrolls (sticky keypad) instead of squeezing rows: without this
+   the fixed-height category grid flex-shrinks and clips its second row. */
+.cb-modal .cb-add > * {
+	flex: none;
+}
+
 .cb-kind-row {
 	order: 1;
 	display: flex;
@@ -955,8 +961,14 @@
 	scrollbar-width: thin;
 }
 
+/* Mobile gets a roomier grid: taller cells, wider row gap, more padding
+   (2*76 + 12 gap + 32 padding = 196). */
 .is-mobile .cb-grid {
 	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-auto-rows: 76px;
+	gap: 12px 8px;
+	padding: 16px 0;
+	height: 196px;
 }
 
 .cb-modal .cb-cell {
@@ -983,6 +995,12 @@
 	transform: scale(0.94);
 }
 
+/* After the base rule: jsdom's cascade is source-order only. */
+.is-mobile .cb-modal .cb-cell {
+	height: 76px;
+	gap: 6px;
+}
+
 .cb-cell-icon {
 	flex: none;
 	width: 42px;
@@ -997,8 +1015,8 @@
 }
 
 .is-mobile .cb-cell-icon {
-	width: 38px;
-	height: 38px;
+	width: 44px;
+	height: 44px;
 }
 
 .theme-dark .cb-cell-icon {
@@ -1012,8 +1030,8 @@
 }
 
 .is-mobile .cb-cell-icon svg {
-	width: 18px;
-	height: 18px;
+	width: 20px;
+	height: 20px;
 }
 
 .cb-modal .cb-cell.is-active {
@@ -1057,6 +1075,11 @@
 	border-radius: var(--cb-r-md);
 	padding: 14px 18px;
 	margin-bottom: 12px;
+}
+
+.is-mobile .cb-amount-box {
+	padding: 18px;
+	margin-bottom: 14px;
 }
 
 .cb-modal .cb-amount {
@@ -1183,10 +1206,17 @@
 	transition: transform 0.15s var(--cb-ease);
 }
 
-.is-mobile .cb-modal .cb-delete {
-	width: 100%;
-	min-height: 44px;
-	margin: 0 0 12px;
+/* Edit mode on mobile: delete is the keypad's last-row left cell (1 column),
+   confirm takes the remaining 3. order:0 cancels the .cb-delete order:5 used
+   for the flex-column layout, which would otherwise place it after confirm. */
+.cb-keypad .cb-delete {
+	order: 0;
+	grid-column: span 1;
+	width: auto;
+	min-height: 56px;
+	margin: 0;
+	padding: 0 6px;
+	font-size: 13px;
 }
 
 .cb-modal .cb-delete:active {
@@ -1275,6 +1305,12 @@
 
 .cb-modal .cb-key-confirm:active {
 	transform: scale(0.98);
+}
+
+/* Edit mode: delete takes 1 column, confirm the remaining 3. After the base
+   rule so jsdom's source-order cascade picks it up too. */
+.cb-keypad.has-delete .cb-key-confirm {
+	grid-column: span 3;
 }
 
 .cb-modal.cb-modal-income .cb-key-confirm,
@@ -1816,20 +1852,23 @@ body:not(.is-mobile) .cb-settings [data-cb-section='categories'] {
 	min-width: 0;
 }
 
+/* Rows are plain divider-separated lines: no rounded borders, no extra
+   background, whatever the host theme does to .setting-item. */
 .cb-settings .setting-item {
-	border-top: 1px solid var(--cb-line-soft);
+	background: transparent;
+	border: none;
+	border-top-width: 1px;
+	border-top-style: solid;
+	border-top-color: var(--cb-line-soft);
+	border-radius: 0;
 	padding: 8px 0;
 	min-height: 52px;
 }
 
 .cb-settings .setting-item-heading {
 	border-top: 0;
-	padding: 12px 0 4px;
+	padding: 12px 0 8px;
 	min-height: 0;
-}
-
-.cb-settings .setting-item-heading + .setting-item {
-	border-top: 0;
 }
 
 .cb-settings .setting-item-name {
@@ -1905,6 +1944,79 @@ body:not(.is-mobile) .cb-settings [data-cb-section='categories'] {
 	color: var(--cb-danger);
 }
 
+/* Active-ledger pill next to the ledger name */
+.cb-settings .cb-badge {
+	display: inline-block;
+	margin-inline-start: 8px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--cb-accent-soft);
+	color: var(--cb-accent);
+	font-size: 11px;
+	font-weight: 600;
+	vertical-align: middle;
+}
+
+/* Icon-only row actions (ledger rename / delete) */
+.cb-settings button.cb-icon-btn {
+	background: transparent;
+	color: var(--cb-ink-2);
+	min-height: 32px;
+	padding: 6px 8px;
+	border-radius: 8px;
+}
+
+.cb-settings button.cb-icon-btn:hover {
+	background: var(--cb-card-2);
+	color: var(--cb-ink);
+}
+
+.cb-settings button.cb-icon-btn.cb-icon-danger {
+	color: var(--cb-danger);
+}
+
+.cb-settings button.cb-icon-btn.mod-warning {
+	background: var(--cb-danger-soft);
+	color: var(--cb-danger);
+}
+
+/* Hex readout beside the color swatch */
+.cb-settings .cb-hex {
+	font-size: 12px;
+	color: var(--cb-ink-2);
+	letter-spacing: 0.04em;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Expense / income segmented control on the categories heading row */
+.cb-settings .cb-seg {
+	display: inline-flex;
+	gap: 2px;
+	padding: 3px;
+	background: var(--cb-card-2);
+	border-radius: 999px;
+}
+
+.cb-settings .cb-seg button {
+	background: transparent;
+	color: var(--cb-ink-2);
+	border-radius: 999px;
+	min-height: 30px;
+	padding: 4px 14px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.cb-settings .cb-seg button.is-active.cb-seg-expense {
+	background: var(--cb-exp-soft);
+	color: var(--cb-exp-text);
+}
+
+.cb-settings .cb-seg button.is-active.cb-seg-income {
+	background: var(--cb-inc-soft);
+	color: var(--cb-inc-text);
+}
+
 /* Desktop cards can be narrow (host settings window); let the control shrink
    instead of pushing buttons out of the card. Mobile keeps flex:none rows. */
 body:not(.is-mobile) .cb-settings .setting-item-control {
@@ -1950,20 +2062,21 @@ body:not(.is-mobile) .cb-settings .setting-item-control input[data-cb-root] {
 	margin-inline-end: 12px;
 }
 
-/* Mobile settings: one line per item (label left, control right), matching
-   desktop; Obsidian's mobile sheet otherwise stacks them into two rows. */
+/* Every settings row (heading included) is one line, label left / control
+   right, on desktop and mobile alike; Obsidian's mobile sheet otherwise
+   stacks them into two rows. */
 
-.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) {
+.cb-settings [data-cb-section] .setting-item {
 	flex-direction: row;
 	align-items: center;
 }
 
-.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) .setting-item-info {
+.cb-settings [data-cb-section] .setting-item .setting-item-info {
 	flex: 1;
 	min-width: 0;
 }
 
-.is-mobile [data-cb-section] .setting-item:not(.setting-item-heading) .setting-item-control {
+.is-mobile [data-cb-section] .setting-item .setting-item-control {
 	flex: none;
 	/* Obsidian mobile gives the control a full-width basis, which would
 	   squeeze the label to zero; size it to its content instead. */
