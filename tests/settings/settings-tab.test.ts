@@ -123,22 +123,34 @@ describe('ledger management', () => {
 		expect(host.refreshAll).toHaveBeenCalled();
 	});
 
-	it('deletes a ledger only after a confirming second click', async () => {
+	it('deletes a ledger after confirming in the dialog', async () => {
 		const { vault, settings, container } = makeTab({
 			ledgers: ['默认账本', '旅行'],
 			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
 		});
 		await vault.create('Cashbook/旅行/2026-12.md', 'x');
-		const remove = q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-delete]');
-		remove.click();
+		q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-delete]').click();
 		await flush();
 		expect(settings.ledgers).toEqual(['默认账本', '旅行']);
-		expect(remove.getAttribute('aria-label')).toBe('确认删除');
-		remove.click();
+		const modal = lastModal();
+		expect(modal.contentEl.textContent).toContain('旅行');
+		q(modal.contentEl, '[data-cb-confirm-delete]').click();
 		await flush();
 		expect(settings.ledgers).toEqual(['默认账本']);
 		expect(settings.categories['旅行']).toBeUndefined();
 		expect(vault.files.has('Cashbook/旅行/2026-12.md')).toBe(false);
+	});
+
+	it('keeps the ledger when the confirm dialog is cancelled', async () => {
+		const { settings, container } = makeTab({
+			ledgers: ['默认账本', '旅行'],
+			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
+		});
+		q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-delete]').click();
+		await flush();
+		button(lastModal().contentEl, '取消').click();
+		await flush();
+		expect(settings.ledgers).toEqual(['默认账本', '旅行']);
 	});
 
 	it('falls back to a remaining ledger when the active one is deleted', async () => {
@@ -147,18 +159,15 @@ describe('ledger management', () => {
 			categories: { 默认账本: presetCategories(), 旅行: presetCategories() },
 			activeLedger: '旅行',
 		});
-		const remove = q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-delete]');
-		remove.click();
-		remove.click();
+		q(container, '[data-cb-ledger-row="旅行"] [data-cb-ledger-delete]').click();
+		q(lastModal().contentEl, '[data-cb-confirm-delete]').click();
 		await flush();
 		expect(settings.activeLedger).toBe('默认账本');
 	});
 
 	it('refuses to delete the last ledger', async () => {
 		const { settings, container } = makeTab();
-		const remove = q(container, '[data-cb-ledger-delete]');
-		remove.click();
-		remove.click();
+		q(container, '[data-cb-ledger-delete]').click();
 		await flush();
 		expect(settings.ledgers).toEqual(['默认账本']);
 		expect(notices()).toContain('至少保留一个账本');

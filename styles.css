@@ -1508,6 +1508,25 @@
 	cursor: default;
 }
 
+/* Destructive confirm sheet (settings delete) */
+.cb-sheet .cb-confirm-target {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--cb-ink);
+}
+
+.cb-sheet .cb-confirm-message {
+	padding: 6px 0 0;
+	font-size: 13px;
+	color: var(--cb-ink-2);
+}
+
+.cb-sheet .cb-sheet-btn-danger {
+	flex: 1.4;
+	background: var(--cb-danger-soft);
+	color: var(--cb-danger);
+}
+
 /* Note sheet */
 
 .cb-sheet .cb-note-input {
@@ -1952,11 +1971,6 @@
 	color: var(--cb-accent-ink);
 }
 
-.cb-settings button.mod-warning {
-	background: var(--cb-danger-soft);
-	color: var(--cb-danger);
-}
-
 /* Active-ledger pill next to the ledger name */
 .cb-settings .cb-badge {
 	display: inline-block;
@@ -1985,11 +1999,6 @@
 }
 
 .cb-settings button.cb-icon-btn.cb-icon-danger {
-	color: var(--cb-danger);
-}
-
-.cb-settings button.cb-icon-btn.mod-warning {
-	background: var(--cb-danger-soft);
 	color: var(--cb-danger);
 }
 

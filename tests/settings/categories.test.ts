@@ -142,19 +142,31 @@ describe('category icon change', () => {
 });
 
 describe('category delete', () => {
-	it('deletes a custom category only after a confirming second click', async () => {
+	it('deletes a custom category after confirming in the dialog', async () => {
 		const { settings, container } = makeTab();
 		addCategory(container, '宠物');
 		await flush();
 		const added = categories(settings).find((c) => c.name === '宠物');
-		const remove = button(q(container, `[data-cb-cat-row="${added?.id}"]`), '删除');
-		remove.click();
+		button(q(container, `[data-cb-cat-row="${added?.id}"]`), '删除').click();
 		await flush();
 		expect(categories(settings).some((c) => c.name === '宠物')).toBe(true);
-		expect(remove.textContent).toBe('确认删除');
-		remove.click();
+		const modal = lastModal();
+		expect(modal.contentEl.textContent).toContain('宠物');
+		q(modal.contentEl, '[data-cb-confirm-delete]').click();
 		await flush();
 		expect(categories(settings).some((c) => c.name === '宠物')).toBe(false);
+	});
+
+	it('keeps the custom category when the confirm dialog is cancelled', async () => {
+		const { settings, container } = makeTab();
+		addCategory(container, '宠物');
+		await flush();
+		const added = categories(settings).find((c) => c.name === '宠物');
+		button(q(container, `[data-cb-cat-row="${added?.id}"]`), '删除').click();
+		await flush();
+		button(lastModal().contentEl, '取消').click();
+		await flush();
+		expect(categories(settings).some((c) => c.name === '宠物')).toBe(true);
 	});
 });
 

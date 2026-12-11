@@ -188,29 +188,31 @@ export class CashbookSettingTab extends PluginSettingTab {
 				});
 			});
 			row.addButton((button) => {
-				let armed = false;
 				button.buttonEl.setAttribute('data-cb-ledger-delete', '');
 				button.buttonEl.addClass('cb-icon-btn', 'cb-icon-danger');
-				button.setIcon('trash-2').setTooltip(t('删除')).onClick(async () => {
+				button.setIcon('trash-2').setTooltip(t('删除')).onClick(() => {
 					if (settings.ledgers.length <= 1) {
 						new Notice(t('至少保留一个账本'));
 						return;
 					}
-					if (!armed) {
-						armed = true;
-						button.setTooltip(t('确认删除')).setWarning();
-						return;
-					}
-					try {
-						await this.store.deleteLedger(ledger);
-					} catch (err) {
-						new Notice(t('删除账本失败') + ': ' + errorMessage(err));
-						return;
-					}
-					settings.ledgers = settings.ledgers.filter((l) => l !== ledger);
-					delete settings.categories[ledger];
-					if (settings.activeLedger === ledger) settings.activeLedger = settings.ledgers[0];
-					await this.persist();
+					new ConfirmModal(
+						this.app,
+						t('删除账本'),
+						ledger,
+						t('账本内全部记录将一并删除，不可恢复。'),
+						async () => {
+							try {
+								await this.store.deleteLedger(ledger);
+							} catch (err) {
+								new Notice(t('删除账本失败') + ': ' + errorMessage(err));
+								return;
+							}
+							settings.ledgers = settings.ledgers.filter((l) => l !== ledger);
+							delete settings.categories[ledger];
+							if (settings.activeLedger === ledger) settings.activeLedger = settings.ledgers[0];
+							await this.persist();
+						},
+					).open();
 				});
 			});
 		}
@@ -409,20 +411,55 @@ export class CashbookSettingTab extends PluginSettingTab {
 		});
 		if (!category.preset) {
 			row.addButton((button) => {
-				let armed = false;
 				button.buttonEl.setAttribute('data-cb-cat-delete', '');
-				button.setButtonText(t('删除')).onClick(async () => {
-					if (!armed) {
-						armed = true;
-						button.setButtonText(t('确认删除')).setWarning();
-						return;
-					}
-					const index = categories.indexOf(category);
-					if (index >= 0) categories.splice(index, 1);
-					await this.persist();
+				button.setButtonText(t('删除')).onClick(() => {
+					new ConfirmModal(
+						this.app,
+						t('删除分类'),
+						categoryName(category),
+						t('已有记录不受影响，仍保留原分类名。'),
+						async () => {
+							const index = categories.indexOf(category);
+							if (index >= 0) categories.splice(index, 1);
+							await this.persist();
+						},
+					).open();
 				});
 			});
 		}
+	}
+}
+
+/** Destructive-action guard: shows the target and consequence; delete runs
+ * only after an explicit confirm click. */
+class ConfirmModal extends SheetModal {
+	constructor(
+		app: App,
+		title: string,
+		private target: string,
+		private message: string,
+		private onConfirm: () => void | Promise<void>,
+	) {
+		super(app, title);
+	}
+
+	protected renderSheet(el: HTMLElement): void {
+		el.createDiv({ cls: 'cb-confirm-target', text: this.target });
+		el.createDiv({ cls: 'cb-confirm-message', text: this.message });
+		const actions = el.createDiv('cb-sheet-actions');
+		actions
+			.createEl('button', { cls: 'cb-sheet-btn', text: t('取消'), attr: { type: 'button' } })
+			.addEventListener('click', () => this.close());
+		actions
+			.createEl('button', {
+				cls: 'cb-sheet-btn cb-sheet-btn-danger',
+				text: t('删除'),
+				attr: { 'data-cb-confirm-delete': '', type: 'button' },
+			})
+			.addEventListener('click', () => {
+				this.close();
+				void this.onConfirm();
+			});
 	}
 }
 
