@@ -4,6 +4,20 @@
  * plugin extends, and an in-memory Vault so data-layer tests run under jsdom.
  */
 
+/* ---- jsdom globals ---- */
+
+// Node >= 22 ships localStorage/sessionStorage globals that read undefined
+// without --experimental-webstorage. vitest's jsdom populateGlobal skips keys
+// already present on the Node global, so re-point them at jsdom's storage.
+declare global {
+	var jsdom: { window: Window } | undefined;
+}
+for (const key of ['localStorage', 'sessionStorage'] as const) {
+	if (typeof window[key] === 'undefined' && typeof window.jsdom !== 'undefined') {
+		Object.defineProperty(window, key, { value: window.jsdom.window[key], configurable: true });
+	}
+}
+
 /* ---- events ---- */
 
 export class Events {
@@ -475,6 +489,7 @@ export class Setting {
 
 	addText(cb: (component: never) => unknown): this {
 		const inputEl = createEl('input');
+		inputEl.type = 'text';
 		let changeCb: ((value: string) => unknown) | null = null;
 		const component = baseComponent({
 			inputEl,
