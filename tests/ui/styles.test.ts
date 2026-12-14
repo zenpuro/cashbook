@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Plugin } from 'obsidian';
 import { Modal as MockModal, Platform } from '../mocks/obsidian';
 import type { CashbookHost } from '../../src/contracts';
+import { cents } from '../../src/model';
 import { AddModal } from '../../src/ui/add-modal';
 import { CashbookSettingTab } from '../../src/ui/settings-tab';
 import { MonthPickerSheet, NoteSheet } from '../../src/ui/sheet';
@@ -35,11 +36,12 @@ describe('mobile category grid', () => {
 		modal.open();
 		const grid = q(modal.modalEl, '.cb-grid');
 		const before = getComputedStyle(grid);
-		expect(before.height).toBe('196px');
+		expect(before.height).toBe('158px');
 		expect(before.maxHeight).toBe('none');
 		expect(before.overflowY).toBe('auto');
-		expect(before.flexShrink).toBe('0');
-		expect(getComputedStyle(q(grid, '.cb-cell')).height).toBe('76px');
+		// Only the grid shrinks/scrolls; every other row stays fully visible.
+		expect(before.flexShrink).toBe('1');
+		expect(getComputedStyle(q(grid, '.cb-cell')).height).toBe('64px');
 
 		q(modal.modalEl, '[data-cb-kind="income"]').click();
 		const after = getComputedStyle(grid);
@@ -87,13 +89,41 @@ describe('mobile settings rows', () => {
 			const info = q(item, '.setting-item-info');
 			expect(getComputedStyle(info).flexGrow).toBe('1');
 			expect(getComputedStyle(info).minWidth).toBe('0');
-			expect(getComputedStyle(q(item, '.setting-item-control')).flexGrow).toBe('0');
+			// The host's narrow-container query top-aligns the info block;
+			// align-self keeps the label on the control's midline.
+			expect(getComputedStyle(info).alignSelf).toBe('center');
+			const control = q(item, '.setting-item-control');
+			// The host phone rule pushes the control below the label; the reset
+			// keeps both on one vertically centered line.
+			expect(getComputedStyle(control).marginTop).toBe('0px');
+			expect(getComputedStyle(control).alignItems).toBe('center');
+			if (q(item, '.setting-item-name').textContent !== '') {
+				expect(getComputedStyle(control).flexGrow).toBe('0');
+				expect(getComputedStyle(control).width).toBe('auto');
+			}
+		}
+		// Phone Obsidian stretches controls to width:100%; buttons must stay content-sized.
+		expect(getComputedStyle(q(tab.containerEl, '[data-cb-root-apply]')).width).toBe('auto');
+		// Nameless add rows: the input stretches left, action buttons hug the right.
+		for (const sel of ['[data-cb-ledger-add]', '[data-cb-category-add]']) {
+			const control = q(tab.containerEl, sel).parentElement;
+			if (!control) throw new Error('Missing control for ' + sel);
+			expect(getComputedStyle(control).flexGrow).toBe('1');
+			expect(getComputedStyle(control).justifyContent).toBe('flex-end');
+			expect(getComputedStyle(q(control, 'input[type="text"]')).flexGrow).toBe('1');
 		}
 		const names = [...tab.containerEl.querySelectorAll('[data-cb-section="general"] .setting-item-name')].map(
 			(n) => n.textContent,
 		);
 		expect(names).toContain('语言');
 		expect(names).toContain('数据根目录');
+	});
+});
+
+describe('mobile stats cards', () => {
+	it('keeps income/expense/balance on one row like desktop', () => {
+		const cards = document.body.createDiv('cb-cards');
+		expect(getComputedStyle(cards).gridTemplateColumns).toBe('1fr 1fr 1.25fr');
 	});
 });
 
@@ -127,6 +157,51 @@ describe('desktop settings rows', () => {
 		expect(select.hasClass('dropdown')).toBe(true);
 		expect(getComputedStyle(select).borderWidth).toBe('0px');
 		expect(getComputedStyle(select).appearance).toBe('none');
+	});
+});
+
+describe('mobile edit keypad', () => {
+	it('renders delete and confirm at the same height', () => {
+		const { host } = makeHost();
+		const modal = new AddModal(host, {
+			day: '2026-12-01',
+			time: '12:01',
+			category: '餐饮',
+			amount: cents(-1486),
+			note: '',
+			loc: { file: '默认账本/2026-12.md', day: '2026-12-01', index: 0 },
+		});
+		modal.open();
+		const del = q(modal.modalEl, '[data-cb-delete]');
+		const confirm = q(modal.modalEl, '[data-cb-key="confirm"]');
+		expect(getComputedStyle(del).minHeight).toBe(getComputedStyle(confirm).minHeight);
+		expect(getComputedStyle(q(modal.modalEl, '.cb-keypad')).alignItems).toBe('stretch');
+	});
+});
+
+describe('mobile keyboard avoidance', () => {
+	it('lifts the sheet above the soft keyboard and detaches on close', () => {
+		const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+		Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+		try {
+			const { host } = makeHost();
+			new NoteSheet(host.app, '', () => {}).open();
+			const sheet = sheets.at(-1);
+			if (!sheet) throw new Error('no sheet was opened');
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('0px');
+
+			viewport.height = window.innerHeight - 320;
+			viewport.dispatchEvent(new Event('resize'));
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('320px');
+
+			sheet.close();
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('');
+			viewport.height = window.innerHeight - 200;
+			viewport.dispatchEvent(new Event('resize'));
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('');
+		} finally {
+			Reflect.deleteProperty(window, 'visualViewport');
+		}
 	});
 });
 

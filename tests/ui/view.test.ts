@@ -482,7 +482,7 @@ describe('CashbookView: desktop month grid', () => {
 	});
 });
 
-describe('CashbookView: donut layout per platform', () => {
+describe('CashbookView: donut layout', () => {
 	it('desktop: no center text, callouts capped at six with leader lines', async () => {
 		const { host, store } = makeHost();
 		const names = ['餐饮', '交通', '服饰', '购物', '教育', '娱乐', '运动'];
@@ -498,15 +498,16 @@ describe('CashbookView: donut layout per platform', () => {
 		expect(q(view.containerEl, '.cb-donut').classList.contains('cb-donut-wide')).toBe(true);
 	});
 
-	it('mobile: keeps the center total and bar percentages, no callouts', async () => {
+	it('mobile: same callout layout as desktop, no center text or bar percentages', async () => {
 		Platform.isMobile = true;
 		const { host, store } = makeHost();
 		await seed(store);
 		const view = await makeView(host);
-		expect(q(view.containerEl, '.cb-donut-label').textContent).toBe('总支出');
-		expect(q(view.containerEl, '.cb-donut-total').textContent).toBe('33.66');
-		expect(view.containerEl.querySelector('[data-cb-callout]')).toBeNull();
-		expect(q(view.containerEl, '[data-cb-bar="交通"] .cb-bar-pct').textContent).toBe('55.85%');
+		expect(view.containerEl.querySelector('.cb-donut-total')).toBeNull();
+		expect(view.containerEl.querySelector('.cb-donut-label')).toBeNull();
+		expect(q(view.containerEl, '.cb-donut').classList.contains('cb-donut-wide')).toBe(true);
+		expect(q(view.containerEl, '[data-cb-callout="交通"]').textContent).toBe('交通 55.85%');
+		expect(view.containerEl.querySelector('.cb-bar-pct')).toBeNull();
 	});
 });
 

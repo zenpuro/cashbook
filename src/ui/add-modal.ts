@@ -274,16 +274,16 @@ export class AddModal extends SheetModal {
 					disarm();
 				});
 			}
-			// Edit mode: delete sits left of confirm on the keypad's last row.
-			if (deleteBtn) {
-				keypad.addClass('has-delete');
-				keypad.appendChild(deleteBtn);
-			}
+			// Edit mode: confirm takes the last row's left 3 columns, delete the right cell.
 			confirmBtn = keypad.createEl('button', {
 				cls: 'cb-key-confirm',
 				text: t('确定'),
 				attr: { 'data-cb-key': 'confirm', type: 'button' },
 			});
+			if (deleteBtn) {
+				keypad.addClass('has-delete');
+				keypad.appendChild(deleteBtn);
+			}
 		} else {
 			const foot = contentEl.createDiv('cb-add-foot');
 			if (deleteBtn) foot.appendChild(deleteBtn);

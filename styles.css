@@ -112,7 +112,7 @@
 }
 
 .is-mobile .cb-topbar {
-	padding: 14px 16px 8px;
+	padding: 14px 12px 8px;
 }
 
 .cb-view .cb-ledger {
@@ -294,7 +294,7 @@
 }
 
 .is-mobile .cb-page {
-	padding: 0 16px 110px;
+	padding: 0 12px 110px;
 }
 
 /* Stats: gradient hero card with three stats */
@@ -342,27 +342,22 @@
 	color: var(--cb-ink);
 }
 
+/* Same single-row income/expense/balance grid as desktop, tighter type. */
 .is-mobile .cb-cards {
-	grid-template-columns: 1fr 1fr;
-	padding: 22px 22px 20px;
-	gap: 16px;
+	padding: 14px 16px;
+	gap: 12px;
 }
 
 .is-mobile .cb-card:last-child {
-	order: -1;
-	grid-column: 1 / -1;
-	border-left: 0;
-	padding-left: 0;
-	border-bottom: 1px solid var(--cb-line);
-	padding-bottom: 14px;
+	padding-left: 12px;
 }
 
 .is-mobile .cb-card-value {
-	font-size: 20px;
+	font-size: 18px;
 }
 
 .is-mobile .cb-card-value[data-cb-total='balance'] {
-	font-size: 34px;
+	font-size: 20px;
 }
 
 /* Stats: compose panels (two columns on desktop, one card on mobile) */
@@ -389,7 +384,7 @@
 	border: 1px solid var(--cb-line-soft);
 	border-radius: var(--cb-r-lg);
 	box-shadow: var(--cb-shadow);
-	padding: 22px;
+	padding: 14px 16px;
 }
 
 .is-mobile .cb-panel {
@@ -445,26 +440,13 @@
 	color: var(--cb-inc-text);
 }
 
+/* Donut on both platforms: no center text; callout labels around the ring
+   need the full panel width (viewBox 108x46). */
 .cb-donut {
 	display: block;
-	width: 216px;
-	margin: 8px auto 4px;
-}
-
-.is-mobile .cb-donut {
-	width: 196px;
-}
-
-.cb-donut-total {
-	font-weight: 700;
-	font-variant-numeric: tabular-nums;
-}
-
-/* Desktop donut: no center text, callout labels around the ring need the
-   full panel width (viewBox 104x46 vs mobile's 42x42). */
-.cb-donut.cb-donut-wide {
 	width: 100%;
 	max-width: 400px;
+	margin: 8px auto 4px;
 }
 
 .cb-donut-callout {
@@ -851,8 +833,8 @@
 	flex-direction: column;
 }
 
-/* The sheet scrolls (sticky keypad) instead of squeezing rows: without this
-   the fixed-height category grid flex-shrinks and clips its second row. */
+/* The sheet is a capped flex column on mobile: only the category grid
+   shrinks/scrolls, every other row stays fully visible (no outer scrollbar). */
 .cb-modal .cb-add > * {
 	flex: none;
 }
@@ -972,14 +954,17 @@
 	scrollbar-width: thin;
 }
 
-/* Mobile gets a roomier grid: taller cells, wider row gap, more padding
-   (2*76 + 12 gap + 32 padding = 196). */
-.is-mobile .cb-grid {
+/* Mobile: compact two rows (2*64 + 10 gap + 20 padding = 158) so the whole
+   sheet fits a phone viewport; a kind switch never changes the height. */
+.is-mobile .cb-modal .cb-grid {
 	grid-template-columns: repeat(5, minmax(0, 1fr));
-	grid-auto-rows: 76px;
-	gap: 12px 8px;
-	padding: 16px 0;
-	height: 196px;
+	grid-auto-rows: 64px;
+	gap: 10px 8px;
+	padding: 10px 0;
+	height: 158px;
+	/* The grid alone absorbs vertical squeeze; other rows never shrink. */
+	flex: 0 1 auto;
+	min-height: 0;
 }
 
 .cb-modal .cb-cell {
@@ -1008,8 +993,8 @@
 
 /* After the base rule: jsdom's cascade is source-order only. */
 .is-mobile .cb-modal .cb-cell {
-	height: 76px;
-	gap: 6px;
+	height: 64px;
+	gap: 4px;
 }
 
 .cb-cell-icon {
@@ -1026,8 +1011,8 @@
 }
 
 .is-mobile .cb-cell-icon {
-	width: 44px;
-	height: 44px;
+	width: 38px;
+	height: 38px;
 }
 
 .theme-dark .cb-cell-icon {
@@ -1041,8 +1026,8 @@
 }
 
 .is-mobile .cb-cell-icon svg {
-	width: 20px;
-	height: 20px;
+	width: 18px;
+	height: 18px;
 }
 
 .cb-modal .cb-cell.is-active {
@@ -1089,8 +1074,14 @@
 }
 
 .is-mobile .cb-amount-box {
-	padding: 18px;
-	margin-bottom: 14px;
+	padding: 10px 14px;
+	margin-bottom: 10px;
+}
+
+.is-mobile .cb-modal .cb-amount {
+	font-size: 30px;
+	line-height: 38px;
+	min-height: 38px;
 }
 
 .cb-modal .cb-amount {
@@ -1217,14 +1208,15 @@
 	transition: transform 0.15s var(--cb-ease);
 }
 
-/* Edit mode on mobile: delete is the keypad's last-row left cell (1 column),
-   confirm takes the remaining 3. order:0 cancels the .cb-delete order:5 used
-   for the flex-column layout, which would otherwise place it after confirm. */
+/* Edit mode on mobile: delete is the keypad's last-row right cell (1 column),
+   confirm takes the left 3. order:0 cancels the .cb-delete order:5 used for
+   the flex-column layout so placement follows DOM order (confirm, then delete).
+   Same min-height as the confirm key so the pair renders at one height. */
 .cb-keypad .cb-delete {
 	order: 0;
 	grid-column: span 1;
 	width: auto;
-	min-height: 56px;
+	min-height: 48px;
 	margin: 0;
 	padding: 0 6px;
 	font-size: 13px;
@@ -1252,6 +1244,8 @@
 	z-index: var(--layer-cover);
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
+	/* Explicit stretch: delete and confirm in the last row share one height. */
+	align-items: stretch;
 	gap: 8px;
 	background: var(--cb-card);
 	padding-top: 8px;
@@ -1365,7 +1359,22 @@
 
 .is-mobile .cb-key,
 .is-mobile .cb-key-confirm {
-	min-height: 56px;
+	min-height: 48px;
+}
+
+.is-mobile .cb-keypad {
+	gap: 6px;
+	padding-top: 6px;
+}
+
+.is-mobile .cb-kind-row {
+	padding-bottom: 10px;
+}
+
+.is-mobile .cb-modal .cb-note-open {
+	min-height: 40px;
+	padding: 8px 14px;
+	margin-bottom: 10px;
 }
 
 /* Sheets: every dialog shares SheetModal; bottom-anchored only on mobile */
@@ -1408,9 +1417,13 @@
 	}
 }
 
+/* --cb-keyboard-inset: SheetModal measures the soft keyboard (+ the host
+   keyboard toolbar) and lifts the bottom-anchored sheet above it; 0 when no
+   keyboard is open. Heights cap at the space left above the keyboard. */
 .is-mobile .cb-sheet-container {
 	align-items: flex-end;
-	padding: 0;
+	padding: 0 0 var(--cb-keyboard-inset, 0px);
+	transition: padding-bottom 0.2s var(--cb-ease);
 }
 
 .is-mobile .cb-sheet-container .cb-sheet {
@@ -1418,15 +1431,23 @@
 	max-width: 100%;
 	margin: 0;
 	border-radius: 24px 24px 0 0;
-	max-height: 85vh;
+	max-height: calc(85vh - var(--cb-keyboard-inset, 0px));
 	overflow-y: auto;
 	padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px));
 	animation: cb-rise 0.24s var(--cb-ease);
 }
 
-/* The keypad needs more height than a picker sheet. */
+/* The keypad needs more height than a picker sheet. Flex column + the
+   shrinkable grid keep every row visible without an outer scrollbar. */
 .is-mobile .cb-sheet-container .cb-sheet.cb-modal {
-	max-height: 92vh;
+	max-height: calc(92vh - var(--cb-keyboard-inset, 0px));
+	display: flex;
+	flex-direction: column;
+}
+
+.is-mobile .cb-modal .cb-add {
+	flex: 1;
+	min-height: 0;
 }
 
 .cb-sheet .modal-close-button,
@@ -1861,6 +1882,10 @@
 	min-width: 0;
 }
 
+.is-mobile .cb-settings [data-cb-section] {
+	padding: 8px 14px 10px;
+}
+
 /* Rows are plain divider-separated lines: no rounded borders, no extra
    background, whatever the host theme does to .setting-item. */
 .cb-settings .setting-item {
@@ -2054,8 +2079,8 @@ body:not(.is-mobile) .cb-settings .setting-item-control input[type='text'] {
 }
 
 /* Nameless rows (add ledger / add category / kind toggle) have an empty info
-   block; hiding it on desktop gives the controls the full card width. */
-body:not(.is-mobile) .cb-settings .setting-item-info:has(.setting-item-name:empty):has(.setting-item-description:empty) {
+   block; hiding it gives the controls the full card width. */
+.cb-settings .setting-item-info:has(.setting-item-name:empty):has(.setting-item-description:empty) {
 	display: none;
 }
 
@@ -2117,27 +2142,79 @@ body:not(.is-mobile) .cb-settings .setting-item-control input[data-cb-root] {
 .cb-settings [data-cb-section] .setting-item .setting-item-info {
 	flex: 1;
 	min-width: 0;
+	/* The host's @container (max-width: 340px) block sets align-self: flex-start
+	   on the info block; center it so the label shares the control's midline. */
+	align-self: center;
 }
 
-.is-mobile [data-cb-section] .setting-item .setting-item-control {
-	flex: none;
-	/* Obsidian mobile gives the control a full-width basis, which would
-	   squeeze the label to zero; size it to its content instead. */
+/* Obsidian's phone sheet stacks rows via
+   .is-phone .modal .setting-item:not(:is(.mod-toggle, .setting-item-heading))
+   and stretches the control and its inputs/buttons to width:100%. Mirror
+   that :not() shape with .cb-settings in front so these rules outrank it. */
+.is-mobile .cb-settings [data-cb-section] .setting-item:not(:is(.mod-toggle, .setting-item-heading)) {
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+}
+
+/* The host phone rule also pushes the control down (margin-top) and stretches
+   the info block; reset both so label and control sit on one centered line. */
+.is-mobile .cb-settings [data-cb-section] .setting-item:not(:is(.mod-toggle, .setting-item-heading)) .setting-item-info {
+	flex: 1;
+	min-width: 0;
 	width: auto;
+	margin: 0;
 }
 
-.is-mobile [data-cb-section] .setting-item input[type='text'] {
+.is-mobile .cb-settings [data-cb-section] .setting-item:not(:is(.mod-toggle, .setting-item-heading)) .setting-item-control {
+	flex: none;
+	width: auto;
+	margin: 0;
+	flex-wrap: nowrap;
+	align-items: center;
+	justify-content: flex-end;
+}
+
+/* Heading rows (e.g. categories + kind toggle) stay one centered line too. */
+.is-mobile .cb-settings [data-cb-section] .setting-item-heading {
+	flex-direction: row;
+	align-items: center;
+}
+
+/* Nameless add rows (new ledger / new category): the input takes the left
+   space and the action buttons hug the right edge like every other control. */
+.is-mobile .cb-settings [data-cb-section] .setting-item:has(.setting-item-name:empty):has(.setting-item-description:empty) .setting-item-control {
+	flex: 1;
+	min-width: 0;
+}
+
+.is-mobile .cb-settings [data-cb-section] .setting-item:has(.setting-item-name:empty):has(.setting-item-description:empty) .setting-item-control input[type='text'] {
+	flex: 1;
+	width: auto;
+	min-width: 0;
+}
+
+.is-mobile .cb-settings [data-cb-section] .setting-item-control input[type='text'] {
 	width: 120px;
 	min-height: 44px;
 }
 
-.is-mobile [data-cb-section] .setting-item-control button {
+.is-mobile .cb-settings [data-cb-section] .setting-item-control input[type='color'] {
+	flex: none;
+	width: 34px;
+	height: 34px;
+}
+
+.is-mobile .cb-settings [data-cb-section] .setting-item-control button {
+	width: auto;
 	min-width: 44px;
 	min-height: 44px;
+	margin: 0;
 	padding: 0 10px;
 }
 
-.is-mobile [data-cb-section] .setting-item-control select {
+.is-mobile .cb-settings [data-cb-section] .setting-item-control select {
+	width: auto;
 	min-height: 44px;
 	max-width: 140px;
 }

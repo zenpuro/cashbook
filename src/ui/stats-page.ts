@@ -1,8 +1,8 @@
-import { Platform, setIcon } from 'obsidian';
+import { setIcon } from 'obsidian';
 import { formatAmountGrouped, formatSignedGrouped } from '../data/amount';
 import { byCategory, summarize } from '../data/stats';
 import { t } from '../i18n';
-import { cents, type Category, type Kind, type LocatedTxn } from '../model';
+import type { Category, Kind, LocatedTxn } from '../model';
 import { categoryDisplay } from './detail-page';
 import { categoryColor } from './palette';
 
@@ -34,9 +34,9 @@ function card(parent: HTMLElement, key: string, label: string, value: string, co
 /** r chosen so the circumference is 100: dash values are percentages directly. */
 const DONUT_R = '15.91549431';
 
-/* Desktop callout geometry: the wider viewBox leaves label room on both sides
-   of the ring. Leader lines run radial (just outside the stroke) then bend
-   horizontally toward the label. */
+/* Callout geometry (both platforms): the wider viewBox leaves label room on
+   both sides of the ring. Leader lines run radial (just outside the stroke)
+   then bend horizontally toward the label. */
 const CX = 54;
 const CY = 23;
 const CALLOUT_MAX = 6;
@@ -117,14 +117,10 @@ function donut(
 	parts: Array<{ total: number; key: string; name: string }>,
 	total: number,
 	categories: Category[],
-	kind: Kind,
-	mobile: boolean,
 ): SVGSVGElement {
-	const svg = mobile
-		? svgEl('svg', { viewBox: '0 0 42 42', class: 'cb-donut', role: 'img' })
-		: svgEl('svg', { viewBox: '0 0 108 46', class: 'cb-donut cb-donut-wide', role: 'img' });
-	const cx = mobile ? '21' : String(CX);
-	const cy = mobile ? '21' : String(CY);
+	const svg = svgEl('svg', { viewBox: '0 0 108 46', class: 'cb-donut cb-donut-wide', role: 'img' });
+	const cx = String(CX);
+	const cy = String(CY);
 	if (parts.length === 0) {
 		svg.appendChild(
 			svgEl('circle', {
@@ -149,27 +145,11 @@ function donut(
 			acc += pct;
 		}
 	}
-	if (mobile) {
-		const label = svgEl('text', {
-			x: '21', y: '17.8', 'text-anchor': 'middle', 'dominant-baseline': 'central',
-			'font-size': '2.6', fill: 'var(--cb-ink-2)', class: 'cb-donut-label',
-		});
-		label.textContent = kind === 'expense' ? t('总支出') : t('总收入');
-		const value = svgEl('text', {
-			x: '21', y: '23.6', 'text-anchor': 'middle', 'dominant-baseline': 'central',
-			'font-size': '4.8', fill: 'var(--cb-ink)', class: 'cb-donut-total',
-		});
-		value.textContent = formatAmountGrouped(cents(total));
-		svg.appendChild(label);
-		svg.appendChild(value);
-	} else {
-		appendCallouts(svg, parts, total, categories);
-	}
+	appendCallouts(svg, parts, total, categories);
 	return svg;
 }
 
 export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): void {
-	const mobile = Platform.isMobile;
 	const sums = summarize(opts.txns);
 	const cards = container.createDiv('cb-cards');
 	card(cards, 'income', t('收入'), formatAmountGrouped(sums.income), 'cb-income');
@@ -195,7 +175,7 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 
 	const parts = byCategory(opts.txns, opts.compose, opts.categories);
 	const total = parts.reduce((s, p) => s + p.total, 0);
-	chartPanel.appendChild(donut(parts, total, opts.categories, opts.compose, mobile));
+	chartPanel.appendChild(donut(parts, total, opts.categories));
 
 	const rankPanel = composeGrid.createDiv('cb-panel');
 	if (parts.length === 0) {
@@ -213,8 +193,7 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 		const mid = row.createDiv('cb-bar-mid');
 		const top = mid.createDiv('cb-bar-top');
 		top.createSpan({ cls: 'cb-bar-name', text: disp.label });
-		// Desktop percentages live on the donut callouts, not in the rank rows.
-		if (mobile) top.createSpan({ cls: 'cb-bar-pct', text: ((p.total / total) * 100).toFixed(2) + '%' });
+		// Percentages live on the donut callouts, not in the rank rows.
 		const track = mid.createDiv('cb-bar-track');
 		const fill = track.createDiv('cb-bar-fill');
 		fill.style.setProperty('--c', categoryColor(p.key, opts.categories));

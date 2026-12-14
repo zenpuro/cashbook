@@ -1,9 +1,11 @@
-import { Modal, setIcon, type App } from 'obsidian';
+import { Modal, Platform, setIcon, type App } from 'obsidian';
 import { monthLabel, monthName, monthOf, shiftMonth, todayStr, weekdayHeader } from '../dates';
 import { getLocale, t } from '../i18n';
 
 /** Base for every cashbook dialog: bottom sheet on mobile (.is-mobile), centered modal on desktop. */
 export class SheetModal extends Modal {
+	private detachKeyboardSync: (() => void) | null = null;
+
 	constructor(
 		app: App,
 		private title: string,
@@ -21,11 +23,40 @@ export class SheetModal extends Modal {
 			head.createDiv({ cls: 'cb-sheet-title', text: this.title });
 		}
 		this.renderSheet(this.contentEl);
+		if (Platform.isMobile) this.watchKeyboard();
+	}
+
+	/** The soft keyboard overlays the bottom-anchored sheet (iOS never resizes
+	 * the layout viewport). Measure keyboard + host keyboard-toolbar height into
+	 * --cb-keyboard-inset so CSS lifts the sheet above them; 0 when closed.
+	 * Modal has no Component register helpers, so detach by hand on close. */
+	private watchKeyboard(): void {
+		const sync = (): void => {
+			let inset = 0;
+			const viewport = window.visualViewport;
+			if (viewport) inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+			const toolbar = document.querySelector('.mobile-toolbar')?.getBoundingClientRect();
+			if (toolbar && toolbar.height > 0) inset = Math.max(inset, window.innerHeight - toolbar.top);
+			this.containerEl.style.setProperty('--cb-keyboard-inset', Math.round(inset) + 'px');
+		};
+		sync();
+		window.addEventListener('resize', sync);
+		const viewport = window.visualViewport;
+		viewport?.addEventListener('resize', sync);
+		viewport?.addEventListener('scroll', sync);
+		this.detachKeyboardSync = () => {
+			window.removeEventListener('resize', sync);
+			viewport?.removeEventListener('resize', sync);
+			viewport?.removeEventListener('scroll', sync);
+		};
 	}
 
 	protected renderSheet(_el: HTMLElement): void {}
 
 	onClose(): void {
+		this.detachKeyboardSync?.();
+		this.detachKeyboardSync = null;
+		this.containerEl.style.removeProperty('--cb-keyboard-inset');
 		this.modalEl.removeClass('cb-sheet');
 		this.containerEl.removeClass('cb-sheet-container');
 		this.contentEl.empty();
@@ -327,6 +358,9 @@ export class NoteSheet extends SheetModal {
 		});
 		confirm.addEventListener('click', submit);
 		sync();
+		// Obsidian moves focus to the modal after onOpen; focus once it settles
+		// so typing starts immediately and the sheet lifts with the keyboard.
+		window.setTimeout(() => input.focus(), 0);
 	}
 
 	onClose(): void {
