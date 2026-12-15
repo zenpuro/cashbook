@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Obsidian plugin for frictionless bookkeeping: 3-second entry with a calculator keypad, human-readable monthly markdown as the source of truth.",
   "main": "main.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
