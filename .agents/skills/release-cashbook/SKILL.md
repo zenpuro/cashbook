@@ -95,7 +95,7 @@ Exit codes:
 - `3` means the page has no button. Read `body`. A fresh submission can be under review before the button appears. Stop and report that state.
 - `4` means the check was still running after 90 seconds. Read `after.body` and report the pending state.
 - `5` means the final page text did not contain the expected version. Read `after.body` before claiming success.
-- `6` means the site rate-limited the check. The page says the entry was refreshed in the last few minutes. Wait a few minutes and rerun once. Do not loop on the button.
+- `6` means the site rate-limited the check. The page says the entry was refreshed in the last few minutes. Wait at least 10 minutes, and expect up to about 25 minutes based on the 0.1.1 run. Rerun once after that. Do not loop on the button.
 
 Verify the page names the new version, or shows the expected review state.
 
