@@ -1,8 +1,6 @@
 # Cashbook
 
-零门槛的 Obsidian 记账插件。3 秒记一笔，账本就是你 vault 里的人可读 Markdown。
-
-Frictionless bookkeeping for Obsidian. Log a transaction in 3 seconds; your ledger is human-readable markdown inside your vault.
+Obsidian 记账本插件，极简体验，快速记账。
 
 ## 特性 / Features
 
