@@ -103,7 +103,7 @@ export class SheetModal extends Modal {
 }
 ```
 
-**mobile 键盘避让（所有 sheet 共享）**：软键盘会盖住底部弹层（iOS 不缩 layout viewport）。SheetModal.onOpen 在 mobile 监听 window resize + visualViewport resize/scroll，把 `max(0, innerHeight − visualViewport.height − offsetTop)` 与可见 `.mobile-toolbar` 的 `innerHeight − rect.top` 取最大值写入 containerEl 的 `--cb-keyboard-inset`（无键盘 = 0）；Modal 无 Component register 助手，监听在 onClose 手动解除。CSS 用该变量把 container padding-bottom 垫高、sheet max-height 相应扣减，输入框与按钮始终在键盘上方。
+**mobile 键盘避让（所有 sheet 共享）**：软键盘会盖住底部弹层（iOS 不缩 layout viewport）。SheetModal.onOpen 在 mobile 监听 window resize + visualViewport resize/scroll，并以 200ms 轮询兜底（iOS 弹键盘可能不派任何 viewport 事件），把 `max(0, innerHeight − visualViewport.height − offsetTop)` 与可见 `.mobile-toolbar` 的 `innerHeight − rect.top` 取最大值写入 containerEl 的 `--cb-keyboard-inset`（无键盘 = 0，值不变不写）；Modal 无 Component register 助手，监听与轮询在 onClose 手动解除。CSS 用该变量把 container padding-bottom 垫高、sheet max-height 相应扣减，输入框与按钮始终在键盘上方。
 
 ```ts
 export class MonthPickerSheet extends SheetModal {
