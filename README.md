@@ -14,6 +14,13 @@ An [Obsidian](https://obsidian.md) plugin for bookkeeping with a calculator keyp
   <img src="assets/screenshots/detail-dark.png" width="49%" alt="Details, dark theme">
 </p>
 
+<p align="center">
+  <img src="assets/screenshots/stats-light-mobile.png" width="24%" alt="Stats on mobile, light theme">
+  <img src="assets/screenshots/stats-dark-mobile.png" width="24%" alt="Stats on mobile, dark theme">
+  <img src="assets/screenshots/detail-light-mobile.png" width="24%" alt="Details on mobile, light theme">
+  <img src="assets/screenshots/detail-dark-mobile.png" width="24%" alt="Details on mobile, dark theme">
+</p>
+
 ## Features
 
 - **Calculator keypad.** Enter amounts with `+ − × ÷`, add a note, and pick a date. The date defaults to today.

@@ -14,6 +14,13 @@
   <img src="assets/screenshots/detail-dark-zh.png" width="49%" alt="明细页，暗色">
 </p>
 
+<p align="center">
+  <img src="assets/screenshots/stats-light-mobile-zh.png" width="24%" alt="统计页移动端，亮色">
+  <img src="assets/screenshots/stats-dark-mobile-zh.png" width="24%" alt="统计页移动端，暗色">
+  <img src="assets/screenshots/detail-light-mobile-zh.png" width="24%" alt="明细页移动端，亮色">
+  <img src="assets/screenshots/detail-dark-mobile-zh.png" width="24%" alt="明细页移动端，暗色">
+</p>
+
 ## 特性
 
 - **计算器键盘**。金额支持 `+ − × ÷` 运算，可加备注、选日期。日期默认今天。
