@@ -7,7 +7,7 @@ Maintained source for verifying cashbook's user-facing UI. Read the index, then 
 - `npm run build` from the repo root `D:/repo/zenpuro/cashbook`, then `node .agents/skills/verify-cashbook/harness/live.mjs up` (mobile 390x844 at 2x by default; `--desktop` for desktop). `live.mjs mode <mobile|desktop>` hot-switches the surface on the live instance.
 - Seed, written by the first `up` into `<vault>/Cashbook/默认账本/YYYY-MM.md`, all today: 餐饮 −14.86 (09:12), 交通 −18.80 (12:30), 工资 +8000.00 (10:00), 咖啡 −9.90 (15:20).
 - `prove` appends one 餐饮 −12.50 per run. Recipes asserting exact totals read the file on disk first, or start from `clean` + `up`.
-- Evidence lands in `D:/repo/home/temp/cashbook-live/{shots,vault}/`, shots split by surface: `shots/mobile/`, `shots/desktop/`.
+- Evidence lands in `<repo>/temp/{shots,vault}/` (`<repo>` = cashbook repo root, gitignored), shots split by surface: `shots/mobile/`, `shots/desktop/`.
 
 ## Driving conventions
 

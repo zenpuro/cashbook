@@ -5,7 +5,7 @@ description: Prove cashbook (Obsidian bookkeeping plugin) behavior by driving re
 
 # Verify cashbook
 
-The harness launches real Obsidian (Electron) with an isolated `--user-data-dir` profile and a disposable test vault under `D:/repo/home/temp/cashbook-live/`, drives it over CDP, and screenshots the real window. Nothing is mocked: the Obsidian API, the vault on disk, and the layout are all real. The user's own Obsidian instance and vaults are never touched; teardown kills only the launched pid.
+The harness launches real Obsidian (Electron) with an isolated `--user-data-dir` profile and a disposable test vault under `temp/` in the cashbook repo root, drives it over CDP, and screenshots the real window. Nothing is mocked: the Obsidian API, the vault on disk, and the layout are all real. The user's own Obsidian instance and vaults are never touched; teardown kills only the launched pid.
 
 ## Launch
 
@@ -14,7 +14,7 @@ From the repo root (`D:/repo/zenpuro/cashbook`):
 1. `npm run build` — `up` copies `main.js` / `manifest.json` / `styles.css` into the test vault's `.obsidian/plugins/cashbook/`.
 2. `node .agents/skills/verify-cashbook/harness/live.mjs up` — default is mobile emulation (390x844 at 2x); `--desktop` for desktop layout (1280x800).
 
-Ready = `ready {"pid":…,"port":…,"mode":"mobile",…}`. The instance persists across commands (launched via WMI so shell process-tree cleanup cannot kill it; tracked in `home/temp/cashbook-live/state.json`). `up` reuses a live instance and auto-clicks the vault-trust dialog on first open. `mode <mobile|desktop>` hot-switches the surface on the live instance. After rebuilding `main.js`, run `down` first so the next `up` loads the new build. Teardown: `down`.
+Ready = `ready {"pid":…,"port":…,"mode":"mobile",…}`. The instance persists across commands (launched via WMI so shell process-tree cleanup cannot kill it; tracked in `temp/state.json`). `up` reuses a live instance and auto-clicks the vault-trust dialog on first open. `mode <mobile|desktop>` hot-switches the surface on the live instance. After rebuilding `main.js`, run `down` first so the next `up` loads the new build. Teardown: `down`.
 
 Obsidian.exe is discovered at `D:/software/Obsidian/Obsidian.exe` or `%LOCALAPPDATA%`; override with `OBSIDIAN_EXE`.
 
@@ -31,7 +31,7 @@ Checks: pid alive, CDP responds, the instance owns the test vault (isolation gua
 Stable handles are the `data-*` attributes in `docs/design.md` (验证标记). Two verbs, run from anywhere:
 
 - `node …/harness/live.mjs eval "<js>"` — runs inside the app page with helpers `q(sel)`, `wait(sel)` (polls up to 8s), `click(sel)` (wait + click), `sleep(ms)`; prints the returned value as JSON.
-- `node …/harness/live.mjs shot <name>` — screenshots the real window to `home/temp/cashbook-live/shots/<mode>/<name>.png`.
+- `node …/harness/live.mjs shot <name>` — screenshots the real window to `temp/shots/<mode>/<name>.png`.
 - `node …/harness/live.mjs mode <mobile|desktop>` — hot-switches surface (`app.emulateMobile` + viewport metrics; the resize re-measures the view's bottom inset). Survives the window reload the switch can trigger. If the reload leaves the view unmounted (doctor reports `plugin/view missing` with `view:false`), run `eval "app.commands.executeCommandById('cashbook:open')"` and doctor again.
 
 ```
@@ -49,11 +49,11 @@ node …/harness/live.mjs shot add-modal
 
 ## Evidence
 
-Shots and the test vault at `D:/repo/home/temp/cashbook-live/{shots,vault}/`, shots split by surface (`shots/mobile/`, `shots/desktop/`); `prove` also snapshots the written month file to `shots/<mode>/prove-written-month.md` so the disk proof survives `clean`. Proof standards: exercise the real user path (clicks on `data-*` handles, not internal setters); capture the action and the resulting state; verify side effects by reading the markdown file on disk, byte-level, with seed prose preserved; a layout claim needs a screenshot or `getBoundingClientRect` numbers from `eval`, never DOM structure alone. Read the PNG yourself.
+Shots and the test vault at `<repo>/temp/{shots,vault}/` (`<repo>` = cashbook repo root), shots split by surface (`shots/mobile/`, `shots/desktop/`); `prove` also snapshots the written month file to `shots/<mode>/prove-written-month.md` so the disk proof survives `clean`. Proof standards: exercise the real user path (clicks on `data-*` handles, not internal setters); capture the action and the resulting state; verify side effects by reading the markdown file on disk, byte-level, with seed prose preserved; a layout claim needs a screenshot or `getBoundingClientRect` numbers from `eval`, never DOM structure alone. Read the PNG yourself.
 
 ## Cleanup
 
-`down` kills only the launched pid tree, never by process name (the user's own Obsidian may be running). `clean` also removes the profile and vault; shots survive both. Keep evidence until the task ends, then clean `home/temp` per the home convention. Never delete evidence mid-run.
+`down` kills only the launched pid tree, never by process name (the user's own Obsidian may be running). `clean` also removes the profile and vault; shots survive both. Keep evidence until the task ends, then delete `<repo>/temp/` (it is gitignored). Never delete evidence mid-run.
 
 ## Helpers
 

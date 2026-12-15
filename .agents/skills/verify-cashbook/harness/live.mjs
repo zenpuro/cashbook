@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../../..');
-const out = path.resolve(here, '../../../../../../home/temp/cashbook-live');
+const out = path.join(repo, 'temp');
 const vault = path.join(out, 'vault');
 const profile = path.join(out, 'profile');
 const shots = path.join(out, 'shots');
