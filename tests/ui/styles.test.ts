@@ -287,6 +287,36 @@ describe('mobile keyboard avoidance', () => {
 			Reflect.deleteProperty(window, 'Capacitor');
 		}
 	});
+
+	it('rounds the bottom corners while lifted above the keyboard', () => {
+		const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+		Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+		try {
+			const { host } = makeHost();
+			new NoteSheet(host.app, '', () => {}).open();
+			const sheet = sheets.at(-1);
+			if (!sheet) throw new Error('no sheet was opened');
+			const radius = (): string => getComputedStyle(sheet.modalEl).borderRadius;
+			expect(sheet.containerEl.hasClass('cb-sheet-lifted')).toBe(false);
+			expect(radius()).toBe('24px 24px 0 0');
+
+			viewport.height = window.innerHeight - 320;
+			viewport.dispatchEvent(new Event('resize'));
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('320px');
+			expect(sheet.containerEl.hasClass('cb-sheet-lifted')).toBe(true);
+			expect(radius()).toBe('24px');
+
+			viewport.height = window.innerHeight;
+			viewport.dispatchEvent(new Event('resize'));
+			expect(sheet.containerEl.hasClass('cb-sheet-lifted')).toBe(false);
+			expect(radius()).toBe('24px 24px 0 0');
+
+			sheet.close();
+			expect(sheet.containerEl.hasClass('cb-sheet-lifted')).toBe(false);
+		} finally {
+			Reflect.deleteProperty(window, 'visualViewport');
+		}
+	});
 });
 
 describe('sheet chrome', () => {
