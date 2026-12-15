@@ -203,6 +203,45 @@ describe('mobile keyboard avoidance', () => {
 			Reflect.deleteProperty(window, 'visualViewport');
 		}
 	});
+
+	it('tracks the keyboard even when it fires no viewport events', () => {
+		// Resting height lives on the prototype, like the real visualViewport
+		// getter, so deleting an instance shadow restores it.
+		class Viewport extends EventTarget {
+			get height(): number {
+				return window.innerHeight;
+			}
+			offsetTop = 0;
+		}
+		const viewport = new Viewport();
+		Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+		vi.useFakeTimers();
+		try {
+			const { host } = makeHost();
+			new NoteSheet(host.app, '', () => {}).open();
+			const sheet = sheets.at(-1);
+			if (!sheet) throw new Error('no sheet was opened');
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('0px');
+
+			// iOS can open the keyboard without any resize/scroll event.
+			Object.defineProperty(viewport, 'height', { value: window.innerHeight - 320, configurable: true });
+			vi.advanceTimersByTime(400);
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('320px');
+
+			Reflect.deleteProperty(viewport, 'height');
+			vi.advanceTimersByTime(400);
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('0px');
+
+			sheet.close();
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('');
+			Object.defineProperty(viewport, 'height', { value: window.innerHeight - 200, configurable: true });
+			vi.advanceTimersByTime(400);
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('');
+		} finally {
+			vi.useRealTimers();
+			Reflect.deleteProperty(window, 'visualViewport');
+		}
+	});
 });
 
 describe('sheet chrome', () => {
