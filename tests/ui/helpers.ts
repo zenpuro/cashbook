@@ -35,6 +35,11 @@ export function flush(): Promise<void> {
 	return new Promise((resolve) => window.setTimeout(resolve, 0));
 }
 
+/** Close captured modals so keyboard-sync intervals stop before jsdom is torn down. */
+export function closeSheets(sheets: Array<{ close(): void }>): void {
+	for (const sheet of sheets) sheet.close();
+}
+
 export function q(root: ParentNode, selector: string): HTMLElement {
 	const el = root.querySelector<HTMLElement>(selector);
 	if (!el) throw new Error('Missing element: ' + selector);

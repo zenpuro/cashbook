@@ -6,7 +6,7 @@ import { CashbookStore } from '../../src/data/store';
 import { monthLabel, monthOf, todayStr } from '../../src/dates';
 import { cents, type Txn } from '../../src/model';
 import { CashbookView, VIEW_TYPE_CASHBOOK } from '../../src/ui/view';
-import { flush, LEDGER, makeHost, q } from './helpers';
+import { closeSheets, flush, LEDGER, makeHost, q } from './helpers';
 
 // The mock Modal never mounts to document; capture sheets so tests can drive their DOM.
 const sheets: MockModal[] = [];
@@ -44,6 +44,7 @@ async function makeView(host: CashbookHost): Promise<CashbookView> {
 }
 
 afterEach(() => {
+	closeSheets(sheets);
 	vi.useRealTimers();
 	Platform.isMobile = false;
 	document.body.innerHTML = '';

@@ -6,7 +6,7 @@ import { cents } from '../../src/model';
 import { AddModal } from '../../src/ui/add-modal';
 import { CashbookSettingTab } from '../../src/ui/settings-tab';
 import { MonthPickerSheet, NoteSheet } from '../../src/ui/sheet';
-import { loadStyles, makeHost, q } from './helpers';
+import { closeSheets, loadStyles, makeHost, q } from './helpers';
 
 // The mock Modal never mounts to document; capture sheets so computed styles apply.
 const sheets: MockModal[] = [];
@@ -23,6 +23,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	closeSheets(sheets);
 	Platform.isMobile = false;
 	document.body.removeClass('is-mobile');
 	document.body.innerHTML = '';

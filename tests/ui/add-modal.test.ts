@@ -5,7 +5,7 @@ import { dayLabel, monthOf, shiftMonth, todayStr } from '../../src/dates';
 import { cents, type LocatedTxn } from '../../src/model';
 import { AddModal, pressKey, refreshAddModals, type AddPrefill } from '../../src/ui/add-modal';
 import { setLocale } from '../../src/i18n';
-import { flush, LEDGER, makeHost, q } from './helpers';
+import { closeSheets, flush, LEDGER, makeHost, q } from './helpers';
 
 const DAY = todayStr();
 const PATH = 'Cashbook/' + LEDGER + '/' + monthOf(DAY) + '.md';
@@ -58,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	closeSheets(sheets);
 	Platform.isMobile = false;
 	setLocale('zh');
 	document.body.innerHTML = '';
