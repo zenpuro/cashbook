@@ -61,7 +61,7 @@ window.Capacitor = { Plugins: { Keyboard: { addListener: (ev, cb) => {
 } } } };
 ```
 
-Reopen the NoteSheet, then fire `window.__kbCbs.keyboardWillShow({ keyboardHeight: 320 })` with **no** viewport shadow and no event dispatch; `await sleep(350)` and run the same measurement block. Assert `inset === '320px'`, `gap === 320`, both booleans true. Fire `keyboardWillHide({})` → `inset === '0px'`, `gap === 0`. Shot `note-capacitor` and read the PNG (the temporary kb-debug overlay should show `capKb yes` and `last keyboardWillShow h=320`).
+Reopen the NoteSheet, then fire `window.__kbCbs.keyboardWillShow({ keyboardHeight: 320 })` with **no** viewport shadow and no event dispatch; `await sleep(350)` and run the same measurement block. Assert `inset === '320px'`, `gap === 320`, both booleans true. Fire `keyboardWillHide({})` → `inset === '0px'`, `gap === 0`. Shot `note-capacitor` and read the PNG.
 
 Detach: close the sheet, sleep 500ms → property `''`, `__kbRemoved` covers every registered event, and firing `keyboardWillShow` again leaves the property `''`. Restore: `delete window.Capacitor; delete window.__kbCbs; delete window.__kbRemoved;` (save/restore any pre-existing `window.Capacitor` first).
 

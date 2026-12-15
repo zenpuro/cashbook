@@ -1,7 +1,6 @@
 import { Modal, Platform, setIcon, type App } from 'obsidian';
 import { monthLabel, monthName, monthOf, shiftMonth, todayStr, weekdayHeader } from '../dates';
 import { getLocale, t } from '../i18n';
-import { mountKbDebug } from './kb-debug';
 
 /** Base for every cashbook dialog: bottom sheet on mobile (.is-mobile), centered modal on desktop. */
 export class SheetModal extends Modal {
@@ -35,7 +34,6 @@ export class SheetModal extends Modal {
 	 * so CSS lifts the sheet above them; 0 when closed.
 	 * Modal has no Component register helpers, so detach by hand on close. */
 	private watchKeyboard(): void {
-		const debug = mountKbDebug(this.containerEl);
 		let kbHeight = 0;
 		let detached = false;
 		const sync = (): void => {
@@ -48,7 +46,6 @@ export class SheetModal extends Modal {
 			if (this.containerEl.style.getPropertyValue('--cb-keyboard-inset') !== value) {
 				this.containerEl.style.setProperty('--cb-keyboard-inset', value);
 			}
-			debug.refresh();
 		};
 		sync();
 		window.addEventListener('resize', sync);
@@ -75,7 +72,6 @@ export class SheetModal extends Modal {
 					const height = info.keyboardHeight;
 					if (!show) kbHeight = 0;
 					else if (typeof height === 'number' && Number.isFinite(height) && height > 0) kbHeight = height;
-					debug.keyboard(ev, height);
 					sync();
 				}).then((handle) => {
 					if (detached) handle.remove();
@@ -91,7 +87,6 @@ export class SheetModal extends Modal {
 			window.removeEventListener('resize', sync);
 			viewport?.removeEventListener('resize', sync);
 			viewport?.removeEventListener('scroll', sync);
-			debug.detach();
 		};
 	}
 
