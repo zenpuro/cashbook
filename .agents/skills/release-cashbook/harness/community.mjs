@@ -183,19 +183,27 @@ async function check(expectedVersion) {
 	let before = await pageState();
 	if (before.loggedIn && !before.url.startsWith(ACCOUNT_URL)) before = await openAccount();
 	if (!before.loggedIn) return { ...before, action: 'login-required' };
+	if (/refreshed in the last few minutes|please wait before trying again/i.test(before.body)) {
+		return { ...before, action: 'rate-limited' };
+	}
 
 	const target = await ensureChrome();
 	const cdp = new Cdp(target.webSocketDebuggerUrl);
 	await cdp.connect();
 	try {
-		const clicked = await cdp.eval(`(() => {
-			const nodes = [...document.querySelectorAll('button, a, [role="button"]')];
-			const el = nodes.find((n) => /check for new releases/i.test((n.textContent || '').trim()));
-			if (!el) return { clicked: false };
-			el.scrollIntoView({ block: 'center' });
-			el.click();
-			return { clicked: true, label: (el.textContent || '').trim() };
-		})()`);
+		let clicked = { clicked: false };
+		for (let i = 0; i < 15; i++) {
+			clicked = await cdp.eval(`(() => {
+				const nodes = [...document.querySelectorAll('button, a, [role="button"]')];
+				const el = nodes.find((n) => /check for new releases/i.test((n.textContent || '').trim()));
+				if (!el) return { clicked: false };
+				el.scrollIntoView({ block: 'center' });
+				el.click();
+				return { clicked: true, label: (el.textContent || '').trim() };
+			})()`);
+			if (clicked.clicked) break;
+			await sleep(1000);
+		}
 		if (!clicked.clicked) return { ...before, action: 'button-not-found', clicked };
 
 		const deadline = Date.now() + 90000;
