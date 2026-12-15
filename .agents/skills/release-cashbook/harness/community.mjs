@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const PORT = Number(process.env.OBSIDIAN_COMMUNITY_PORT || 9223);
 const PROFILE =
@@ -23,6 +24,33 @@ const CHROME_CANDIDATES = [
 ].filter(Boolean);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Pure page-state classification so the harness and its tests share one rule set.
+export function classifyPage({ url = '', body = '' }) {
+	const onCommunity = url.startsWith('https://community.obsidian.md/');
+	const onAccount = url.startsWith('https://community.obsidian.md/account/');
+	const onCheck = url.includes('/check-release');
+	const authPage = /\/auth\/login|obsidian\.md\/auth/i.test(url);
+	const blank = !url || url === 'about:blank';
+	const rateLimited = /refreshed in the last few minutes|please wait before trying again/i.test(body);
+	const checking = /checking for releases/i.test(body);
+	const empty = body.trim() === '';
+
+	let state;
+	if (rateLimited) state = 'rate-limited';
+	else if (checking) state = 'checking';
+	else if (onCheck && !empty) state = 'check-complete';
+	else if (onAccount) state = 'account';
+	else if (blank) state = 'unknown';
+	else if (authPage || !onCommunity) state = 'login';
+	else state = 'unknown';
+
+	return {
+		loggedIn: onAccount,
+		state,
+		hasCheckButton: state === 'account' && /check for new releases/i.test(body),
+	};
+}
 
 async function jsonList() {
 	const res = await fetch(`http://127.0.0.1:${PORT}/json/list`);
@@ -156,10 +184,9 @@ async function pageState() {
 			title: document.title,
 			body: document.body ? document.body.innerText.slice(0, 8000) : '',
 		}))()`);
-		// The account page is the only proof that the Obsidian session is live.
+		// The account URL is the only proof that the Obsidian session is live.
 		// The login and auth pages both mean the user still has to sign in.
-		const loggedIn = state.url.startsWith('https://community.obsidian.md/account/');
-		return { ...state, loggedIn };
+		return { ...state, ...classifyPage(state) };
 	} finally {
 		cdp.close();
 	}
@@ -181,11 +208,10 @@ async function openAccount() {
 
 async function check(expectedVersion) {
 	let before = await pageState();
-	if (before.loggedIn && !before.url.startsWith(ACCOUNT_URL)) before = await openAccount();
+	const onAccountPage = before.url === ACCOUNT_URL || before.url === ACCOUNT_URL + '/';
+	if (!onAccountPage) before = await openAccount();
 	if (!before.loggedIn) return { ...before, action: 'login-required' };
-	if (/refreshed in the last few minutes|please wait before trying again/i.test(before.body)) {
-		return { ...before, action: 'rate-limited' };
-	}
+	if (before.state === 'rate-limited') return { ...before, action: 'rate-limited' };
 
 	const target = await ensureChrome();
 	const cdp = new Cdp(target.webSocketDebuggerUrl);
@@ -215,17 +241,15 @@ async function check(expectedVersion) {
 				url: location.href,
 				body: document.body ? document.body.innerText.slice(0, 8000) : '',
 			}))()`);
-			const onCheckPage = after.url.includes('/check-release');
-			const reading = /checking for releases/i.test(after.body);
-			const empty = after.body.trim() === '';
-			stable = onCheckPage && !reading && !empty ? stable + 1 : 0;
+			const state = classifyPage(after).state;
+			stable = state === 'check-complete' || state === 'rate-limited' ? stable + 1 : 0;
 			if (stable >= 2) break;
 		}
 
-		const unfinished = after.body.trim() === '' || /checking for releases/i.test(after.body);
-		const rateLimited = /refreshed in the last few minutes|please wait before trying again/i.test(after.body);
+		const finalState = classifyPage(after).state;
 		const versionSeen = expectedVersion ? after.body.includes(expectedVersion) : undefined;
-		const action = rateLimited ? 'rate-limited' : unfinished ? 'check-timeout' : 'clicked';
+		const action =
+			finalState === 'rate-limited' ? 'rate-limited' : finalState === 'check-complete' ? 'clicked' : 'check-timeout';
 		return { ...before, action, clicked, expectedVersion, versionSeen, after };
 	} finally {
 		cdp.close();
@@ -245,26 +269,30 @@ async function closeBrowser() {
 	return { closed: true };
 }
 
-const command = process.argv[2] || 'status';
+const invokedDirectly =
+	process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 
-try {
-	let result;
-	if (command === 'up' || command === 'open') result = await openAccount();
-	else if (command === 'status') result = await pageState();
-	else if (command === 'check') result = await check(process.argv[3]);
-	else if (command === 'down') result = await closeBrowser();
-	else {
-		console.error('usage: community.mjs up|open|status|check [version]|down');
-		process.exit(64);
+if (invokedDirectly) {
+	const command = process.argv[2] || 'status';
+	try {
+		let result;
+		if (command === 'up' || command === 'open') result = await openAccount();
+		else if (command === 'status') result = await pageState();
+		else if (command === 'check') result = await check(process.argv[3]);
+		else if (command === 'down') result = await closeBrowser();
+		else {
+			console.error('usage: community.mjs up|open|status|check [version]|down');
+			process.exit(64);
+		}
+
+		console.log(JSON.stringify({ profile: PROFILE, port: PORT, ...result }, null, 2));
+		if (command === 'check' && result.action === 'login-required') process.exit(2);
+		if (command === 'check' && result.action === 'button-not-found') process.exit(3);
+		if (command === 'check' && result.action === 'check-timeout') process.exit(4);
+		if (command === 'check' && result.action === 'rate-limited') process.exit(6);
+		if (command === 'check' && result.expectedVersion && !result.versionSeen) process.exit(5);
+	} catch (error) {
+		console.error(`community harness failed: ${error.message}`);
+		process.exit(1);
 	}
-
-	console.log(JSON.stringify({ profile: PROFILE, port: PORT, ...result }, null, 2));
-	if (command === 'check' && result.action === 'login-required') process.exit(2);
-	if (command === 'check' && result.action === 'button-not-found') process.exit(3);
-	if (command === 'check' && result.action === 'check-timeout') process.exit(4);
-	if (command === 'check' && result.action === 'rate-limited') process.exit(6);
-	if (command === 'check' && result.expectedVersion && !result.versionSeen) process.exit(5);
-} catch (error) {
-	console.error(`community harness failed: ${error.message}`);
-	process.exit(1);
 }
