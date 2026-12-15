@@ -1,19 +1,53 @@
 # Cashbook
 
-Obsidian 记账本插件，极简体验，快速记账。
+[中文说明](README.zh.md)
 
-## 特性 / Features
+An [Obsidian](https://obsidian.md) plugin for bookkeeping with a calculator keypad and human-readable monthly Markdown files.
 
-- **记一笔**：计算器键盘（分摊凑单不用心算，支持 `+ − × ÷`）、备注、改日期（默认今天）。快捷键 / 命令面板 / 功能区均可启动。
-- **统计页（首页）**：收入 / 支出 / 结余汇总卡，环形图 + 分类进度条（金额降序），点分类看明细，按月筛选。
-- **明细页**：按月 / 分类查询，按日分组，当日出入合计。
-- **Markdown 一等公民**：每月一个文件，按日分组、行内字段。直接改文件（改金额、加行），UI 自动刷新。
-- **多账本**：纯隔离，各自独立的分类与数据目录。
-- **分类管理**：预设 + 自定义，每个分类可选图标；收入 / 支出底色可自定义（默认 `#3EAF6E` / `#F2994A`）。
-- **数据目录可迁移**：默认 `Cashbook/`，改根目录时整目录自动迁移，目标冲突会阻止。
-- 简体中文 / English，明暗主题自适应，PC / 平板 / 手机。
+<p align="center">
+  <img src="assets/screenshots/stats-light.png" width="49%" alt="Stats, light theme">
+  <img src="assets/screenshots/stats-dark.png" width="49%" alt="Stats, dark theme">
+</p>
 
-## 账本格式 / Ledger format
+<p align="center">
+  <img src="assets/screenshots/detail-light.png" width="49%" alt="Details, light theme">
+  <img src="assets/screenshots/detail-dark.png" width="49%" alt="Details, dark theme">
+</p>
+
+## Features
+
+- **Calculator keypad.** Enter amounts with `+ − × ÷`, add a note, and pick a date. The date defaults to today.
+- **Stats home.** Income, expense, and balance cards, a donut chart, and category bars sorted by amount, largest first. Filter by month. Tap a category to open its details.
+- **Details.** Transactions grouped by day with daily totals. Filter by month and category.
+- **Markdown files.** One file per month with inline fields. Edit the file by hand and the views refresh.
+- **Multiple ledgers.** Each ledger keeps its own categories and data folder.
+- **Categories.** Preset and custom categories, each with an icon. You choose the income and expense colors. The defaults are `#3EAF6E` for income and `#F2994A` for expense.
+- **Moveable data folder.** The default root is `Cashbook/`. Changing the root moves the whole folder. Cashbook refuses the move when the target folder exists.
+- **Bilingual UI.** 简体中文 and English, following your Obsidian language.
+- **Themes and devices.** Light and dark themes follow Obsidian. The layout adapts to desktop, tablet, and phone.
+
+## Usage
+
+### Add a transaction
+
+1. Open Cashbook from the ribbon icon (wallet) or the command **Cashbook: Open Cashbook**.
+2. Tap **Add entry**. The command **Cashbook: Add entry** opens the same dialog, and you can bind it to a hotkey.
+3. Choose **Expense** or **Income**, then pick a category.
+4. Enter the amount on the calculator keypad. The keypad supports `+ − × ÷`.
+5. Add a note or change the date. The date defaults to today.
+6. Tap **Confirm**.
+
+### Stats
+
+The stats page is the home tab. It shows income, expense, and balance cards for the selected month, a donut chart, and category bars sorted by amount, largest first. Pick a month with the month picker. Tap a category bar to open the details page filtered to that category.
+
+### Details
+
+The details page lists the month's transactions grouped by day, newest day first. Each day shows its expense and income totals. Use the filter button to show one category. Tap a transaction to edit it.
+
+### Ledger format
+
+Each ledger stores one Markdown file per month at `Cashbook/<ledger>/YYYY-MM.md`. Each day is a `## YYYY-MM-DD` heading. Each transaction is one line with inline fields.
 
 ```markdown
 ## 2026-12-04
@@ -26,26 +60,30 @@ Obsidian 记账本插件，极简体验，快速记账。
 - [time:: 09:00] [category:: 工资] [amount:: 8000] 12月工资
 ```
 
-- 路径：`Cashbook/<账本名>/YYYY-MM.md`
-- 金额符号即类型：负 = 支出，正 = 收入
-- `time` 可省略；分类名未注册也照样入账
-- 你写在文件里的其他内容（随笔、未知字段）不会被插件改动
+- The sign of the amount is the type. Negative is expense and positive is income.
+- `time` is optional. A category name outside the registry still records.
+- Cashbook preserves the rest of the file byte for byte, including your prose and unknown fields.
 
-## 安装 / Install
+## Install
 
-需要 Obsidian ≥ 1.7.2。将 `main.js`、`manifest.json`、`styles.css` 放入 vault 的 `.obsidian/plugins/cashbook/` 并启用。
+Requires Obsidian 1.7.2 or newer.
 
-## 开发 / Development
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](../../releases).
+2. Put the three files in `<vault>/.obsidian/plugins/cashbook/`.
+3. Open **Settings** and select **Community plugins**.
+4. Enable **Cashbook**.
+
+## Development
 
 ```bash
 npm install
 npm run build   # tsc + esbuild -> main.js
-npm test        # vitest
+npm test        # vitest + i18n check
 npm run lint    # eslint-plugin-obsidianmd
 ```
 
-设计契约见 [docs/design.md](docs/design.md)。
+See [docs/design.md](docs/design.md) for the storage format and module contracts.
 
 ## License
 
-MIT
+[MIT](LICENSE)
