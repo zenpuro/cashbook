@@ -688,6 +688,9 @@ proto.createSpan ??= function (this: HTMLElement, o?: DomElementInfo | string) {
 proto.setCssStyles ??= function (this: HTMLElement, styles: Partial<CSSStyleDeclaration>) {
 	Object.assign(this.style, styles);
 };
+proto.setCssProps ??= function (this: HTMLElement, props: Record<string, string>) {
+	for (const [key, value] of Object.entries(props)) this.style.setProperty(key, value);
+};
 proto.empty ??= function (this: HTMLElement) {
 	this.textContent = '';
 };

@@ -1,6 +1,6 @@
 # Keyboard inset
 
-Every `SheetModal` lifts above the soft keyboard on mobile: `watchKeyboard` writes `--cb-keyboard-inset` from the visualViewport shrink and the visible `.mobile-toolbar`, and the container padding raises the sheet by that amount. The physical keyboard cannot be raised from CDP, so simulate the viewport shrink the keyboard produces.
+Every `SheetModal` lifts above the soft keyboard on mobile: `watchKeyboard` writes `--cb-keyboard-inset` from the Capacitor Keyboard plugin events (primary on Obsidian iOS, where the visualViewport never reports the keyboard), the visualViewport shrink and the visible `.mobile-toolbar`, and the container padding raises the sheet by that amount. The physical keyboard cannot be raised from CDP, so simulate the viewport shrink or inject a fake Capacitor plugin.
 
 ## Sub-features
 
@@ -48,6 +48,22 @@ await sleep(600);
 Run the same measurement block as above. Assert `inset === '320px'`, `gap === 320`, both booleans true. Do not dispatch any event in this leg.
 
 Close the keyboard: `delete vv.height; vv.dispatchEvent(new Event('resize')); await sleep(350);` → `inset === '0px'` and `gap === 0`. Close the sheet via the topmost close button (see README) → the container's `--cb-keyboard-inset` property is gone (`''`).
+
+### Capacitor events, viewport untouched (leg D)
+
+The real-device failure mode: the keyboard opens but the visualViewport never changes. Close the sheet, inject a fake plugin **before** reopening it (`watchKeyboard` reads `window.Capacitor` at `onOpen`), and capture the callbacks:
+
+```js
+window.__kbCbs = {}; window.__kbRemoved = [];
+window.Capacitor = { Plugins: { Keyboard: { addListener: (ev, cb) => {
+  window.__kbCbs[ev] = cb;
+  return Promise.resolve({ remove: () => window.__kbRemoved.push(ev) });
+} } } };
+```
+
+Reopen the NoteSheet, then fire `window.__kbCbs.keyboardWillShow({ keyboardHeight: 320 })` with **no** viewport shadow and no event dispatch; `await sleep(350)` and run the same measurement block. Assert `inset === '320px'`, `gap === 320`, both booleans true. Fire `keyboardWillHide({})` → `inset === '0px'`, `gap === 0`. Shot `note-capacitor` and read the PNG (the temporary kb-debug overlay should show `capKb yes` and `last keyboardWillShow h=320`).
+
+Detach: close the sheet, sleep 500ms → property `''`, `__kbRemoved` covers every registered event, and firing `keyboardWillShow` again leaves the property `''`. Restore: `delete window.Capacitor; delete window.__kbCbs; delete window.__kbRemoved;` (save/restore any pre-existing `window.Capacitor` first).
 
 ## Gotchas
 

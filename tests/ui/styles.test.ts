@@ -25,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
 	Platform.isMobile = false;
 	document.body.removeClass('is-mobile');
+	for (const sheet of sheets) sheet.close();
 	document.body.innerHTML = '';
 	sheets.length = 0;
 });
@@ -268,7 +269,7 @@ describe('mobile keyboard avoidance', () => {
 			const inset = (): string => sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset');
 			expect(inset()).toBe('0px');
 			for (const resolve of resolvers) resolve();
-			await new Promise((r) => setTimeout(r, 0));
+			await new Promise((r) => window.setTimeout(r, 0));
 
 			fire('keyboardWillShow', { keyboardHeight: 320 });
 			expect(inset()).toBe('320px');

@@ -103,7 +103,7 @@ export class SheetModal extends Modal {
 }
 ```
 
-**mobile 键盘避让（所有 sheet 共享）**：软键盘会盖住底部弹层（iOS 不缩 layout viewport）。SheetModal.onOpen 在 mobile 监听 window resize + visualViewport resize/scroll，并以 200ms 轮询兜底（iOS 弹键盘可能不派任何 viewport 事件），把 `max(0, innerHeight − visualViewport.height − offsetTop)` 与可见 `.mobile-toolbar` 的 `innerHeight − rect.top` 取最大值写入 containerEl 的 `--cb-keyboard-inset`（无键盘 = 0，值不变不写）；Modal 无 Component register 助手，监听与轮询在 onClose 手动解除。CSS 用该变量把 container padding-bottom 垫高、sheet max-height 相应扣减，输入框与按钮始终在键盘上方。
+**mobile 键盘避让（所有 sheet 共享）**：软键盘会盖住底部弹层（iOS 不缩 layout viewport）。**在 Obsidian iOS 上 `visualViewport` 根本不报告键盘**（真机复测：200ms 轮询读到的是静止 viewport，sheet 仍被盖住）；能报告键盘的是 Capacitor Keyboard 插件事件。SheetModal.onOpen 在 mobile 以 `window.Capacitor?.Plugins?.Keyboard?.addListener` 订阅 `keyboardWillShow/DidShow`（取 payload `keyboardHeight`，有限正数才采纳）与 `keyboardWillHide/DidHide`（置 0）作**主信号**，每次回调 `sync()`；同时保留 window resize + visualViewport resize/scroll 监听与 200ms 轮询作兜底。`sync()` 把 `kbHeight`、`max(0, innerHeight − visualViewport.height − offsetTop)`、可见 `.mobile-toolbar` 的 `innerHeight − rect.top` 三者取最大值写入 containerEl 的 `--cb-keyboard-inset`（无键盘 = 0，值不变不写）。`addListener` 异步 resolve handle：用 `detached` 标志，close 后 resolve 的 handle 也 `remove()`，回调在 detached 后直接 return。Modal 无 Component register 助手，监听/轮询/handle 在 onClose 手动解除并清 `kbHeight`。CSS 用该变量把 container padding-bottom 垫高、sheet max-height 相应扣减，输入框与按钮始终在键盘上方。**临时诊断**：`src/ui/kb-debug.ts` 仅由 watchKeyboard 在 mobile 挂载一个左上角只读 overlay（innerHeight / vv / capKb / 最近键盘事件 / 各事件计数 / inset / padding-bottom / sheet bottom），真机取证后单独 commit 删除。
 
 ```ts
 export class MonthPickerSheet extends SheetModal {
