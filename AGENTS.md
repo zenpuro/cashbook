@@ -38,3 +38,4 @@ lint 与 test 由 pre-commit hook 保证。
 - 金额一律整数分（`Cents` 品牌类型），禁止浮点元参与运算
 - 所有 UI 文案走 `t('中文')`，英文词典在 `src/i18n-en.ts`
 - UI 改动验证：读 `.agents/skills/verify-cashbook/SKILL.md`，用真实 Obsidian CDP harness 取证，不自搭静态页。
+- 发版与社区同步：读 `.agents/skills/release-cashbook/SKILL.md`。
