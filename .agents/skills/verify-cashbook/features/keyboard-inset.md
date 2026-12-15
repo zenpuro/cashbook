@@ -1,11 +1,12 @@
 # Keyboard inset
 
-Every `SheetModal` lifts above the soft keyboard on mobile: `watchKeyboard` writes `--cb-keyboard-inset` from the Capacitor Keyboard plugin events (primary on Obsidian iOS, where the visualViewport never reports the keyboard), the visualViewport shrink and the visible `.mobile-toolbar`, and the container padding raises the sheet by that amount. The physical keyboard cannot be raised from CDP, so simulate the viewport shrink or inject a fake Capacitor plugin.
+Every `SheetModal` lifts above the soft keyboard on mobile: `watchKeyboard` writes `--cb-keyboard-inset` from the Capacitor Keyboard plugin events (primary on Obsidian iOS, where the visualViewport never reports the keyboard), the visualViewport shrink and the visible `.mobile-toolbar`, and the container padding raises the sheet by that amount. While the inset is positive the container carries `cb-sheet-lifted` and the sheet rounds all four corners (24px); docked at inset 0 the bottom corners stay square. The physical keyboard cannot be raised from CDP, so simulate the viewport shrink or inject a fake Capacitor plugin.
 
 ## Sub-features
 
 - `keyboard-inset` sheet bottom sits exactly one inset above the viewport bottom while the keyboard is open, and returns to the bottom when it closes.
-- `keyboard-inset-detach` closing the sheet removes the listeners and the custom property.
+- `keyboard-inset-lifted-radius` while lifted, the container has `cb-sheet-lifted` and all four computed corner radii are 24px; at inset 0 the class is absent and the bottom radii are 0px.
+- `keyboard-inset-detach` closing the sheet removes the listeners, the custom property and `cb-sheet-lifted`.
 
 ## Preconditions
 
@@ -24,6 +25,7 @@ vv.dispatchEvent(new Event('resize'));
 await sleep(350);
 const c = [...document.querySelectorAll('.modal-container')].pop();
 const r = c.querySelector('.cb-sheet').getBoundingClientRect();
+const cs = getComputedStyle(c.querySelector('.cb-sheet'));
 const i = q('[data-cb-note]').getBoundingClientRect();
 const b = q('[data-cb-note-confirm]').getBoundingClientRect();
 return {
@@ -31,10 +33,12 @@ return {
   gap: +(window.innerHeight - r.bottom).toFixed(1),
   inputAbove: i.bottom <= window.innerHeight - 320,
   confirmAbove: b.bottom <= window.innerHeight - 320,
+  lifted: c.classList.contains('cb-sheet-lifted'),
+  radius: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomLeftRadius, cs.borderBottomRightRadius],
 };
 ```
 
-Assert `inset === '320px'`, `gap === 320`, both booleans true. Shot `note-keyboard` and read the PNG: input, count and confirm paint above the keyboard line.
+Assert `inset === '320px'`, `gap === 320`, both booleans true, `lifted === true`, and every `radius` entry `'24px'`. Shot `note-keyboard` and read the PNG: input, count and confirm paint above the keyboard line, and the sheet's bottom corners are rounded where it meets the keyboard top.
 
 ### No viewport events
 
@@ -45,9 +49,9 @@ Object.defineProperty(window.visualViewport, 'height', { value: window.innerHeig
 await sleep(600);
 ```
 
-Run the same measurement block as above. Assert `inset === '320px'`, `gap === 320`, both booleans true. Do not dispatch any event in this leg.
+Run the same measurement block as above. Assert `inset === '320px'`, `gap === 320`, both booleans true, `lifted === true`, and every `radius` entry `'24px'`. Do not dispatch any event in this leg.
 
-Close the keyboard: `delete vv.height; vv.dispatchEvent(new Event('resize')); await sleep(350);` → `inset === '0px'` and `gap === 0`. Close the sheet via the topmost close button (see README) → the container's `--cb-keyboard-inset` property is gone (`''`).
+Close the keyboard: `delete vv.height; vv.dispatchEvent(new Event('resize')); await sleep(350);` → `inset === '0px'`, `gap === 0`, `lifted === false`, and the two bottom `radius` entries `'0px'`. Close the sheet via the topmost close button (see README) → the container's `--cb-keyboard-inset` property is gone (`''`) and `cb-sheet-lifted` is absent.
 
 ### Capacitor events, viewport untouched (leg D)
 
@@ -61,9 +65,9 @@ window.Capacitor = { Plugins: { Keyboard: { addListener: (ev, cb) => {
 } } } };
 ```
 
-Reopen the NoteSheet, then fire `window.__kbCbs.keyboardWillShow({ keyboardHeight: 320 })` with **no** viewport shadow and no event dispatch; `await sleep(350)` and run the same measurement block. Assert `inset === '320px'`, `gap === 320`, both booleans true. Fire `keyboardWillHide({})` → `inset === '0px'`, `gap === 0`. Shot `note-capacitor` and read the PNG.
+Reopen the NoteSheet, then fire **every** Show callback (`window.__kbCbs.keyboardWillShow({ keyboardHeight: 320 })` and `window.__kbCbs.keyboardDidShow({ keyboardHeight: 320 })`), with **no** viewport shadow and no event dispatch; `await sleep(350)` and run the same measurement block. Assert `inset === '320px'`, `gap === 320`, both booleans true, `lifted === true`, and every `radius` entry `'24px'`. Fire `keyboardWillHide({})` → `inset === '0px'`, `gap === 0`, `lifted === false`, bottom `radius` entries `'0px'`. Shot `note-capacitor` and read the PNG.
 
-Detach: close the sheet, sleep 500ms → property `''`, `__kbRemoved` covers every registered event, and firing `keyboardWillShow` again leaves the property `''`. Restore: `delete window.Capacitor; delete window.__kbCbs; delete window.__kbRemoved;` (save/restore any pre-existing `window.Capacitor` first).
+Detach: close the sheet, sleep 500ms → property `''`, `cb-sheet-lifted` absent, `__kbRemoved` covers every registered event, and firing `keyboardWillShow` again leaves the property `''`. Restore: `delete window.Capacitor; delete window.__kbCbs; delete window.__kbRemoved;` (save/restore any pre-existing `window.Capacitor` first).
 
 ## Gotchas
 

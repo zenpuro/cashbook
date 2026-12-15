@@ -46,6 +46,7 @@ export class SheetModal extends Modal {
 			if (this.containerEl.style.getPropertyValue('--cb-keyboard-inset') !== value) {
 				this.containerEl.style.setProperty('--cb-keyboard-inset', value);
 			}
+			this.containerEl.toggleClass('cb-sheet-lifted', inset > 0);
 		};
 		sync();
 		window.addEventListener('resize', sync);
@@ -96,6 +97,7 @@ export class SheetModal extends Modal {
 		this.detachKeyboardSync?.();
 		this.detachKeyboardSync = null;
 		this.containerEl.style.removeProperty('--cb-keyboard-inset');
+		this.containerEl.removeClass('cb-sheet-lifted');
 		this.modalEl.removeClass('cb-sheet');
 		this.containerEl.removeClass('cb-sheet-container');
 		this.contentEl.empty();
