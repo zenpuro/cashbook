@@ -37,14 +37,20 @@ export class SheetModal extends Modal {
 			if (viewport) inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
 			const toolbar = document.querySelector('.mobile-toolbar')?.getBoundingClientRect();
 			if (toolbar && toolbar.height > 0) inset = Math.max(inset, window.innerHeight - toolbar.top);
-			this.containerEl.style.setProperty('--cb-keyboard-inset', Math.round(inset) + 'px');
+			const value = Math.round(inset) + 'px';
+			if (this.containerEl.style.getPropertyValue('--cb-keyboard-inset') !== value) {
+				this.containerEl.style.setProperty('--cb-keyboard-inset', value);
+			}
 		};
 		sync();
 		window.addEventListener('resize', sync);
 		const viewport = window.visualViewport;
 		viewport?.addEventListener('resize', sync);
 		viewport?.addEventListener('scroll', sync);
+		// iOS can open the keyboard without firing any of those events, so poll too.
+		const poll = window.setInterval(sync, 200);
 		this.detachKeyboardSync = () => {
+			window.clearInterval(poll);
 			window.removeEventListener('resize', sync);
 			viewport?.removeEventListener('resize', sync);
 			viewport?.removeEventListener('scroll', sync);
