@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-一个 [Obsidian](https://obsidian.md) 记账插件，用计算器键盘记账，数据存为人可读的月度 Markdown 文件。
+一个 [Obsidian](https://obsidian.md) 记账插件，用计算器键盘记账，数据存为人可读的月度 Markdown 文件。已上架[社区插件目录](https://community.obsidian.md/plugins/cashbook)。
 
 <p align="center">
   <img src="assets/screenshots/stats-light-zh.png" width="49%" alt="统计页，亮色">
@@ -75,10 +75,18 @@
 
 需要 Obsidian 1.7.2 或更新版本。
 
+**在 Obsidian 内安装（推荐）：**
+
+1. 打开**设置 → 第三方插件**，如提示则先关闭受限模式。
+2. 点击**浏览**，搜索 **Cashbook**，安装并启用。
+
+也可以从[插件页面](https://community.obsidian.md/plugins/cashbook)安装。
+
+**手动安装：**
+
 1. 从[最新 Release](../../releases) 下载 `main.js`、`manifest.json`、`styles.css`。
 2. 将三个文件放入 `<vault>/.obsidian/plugins/cashbook/`。
-3. 打开**设置**，进入**第三方插件**。
-4. 启用 **Cashbook**。
+3. 在**设置 → 第三方插件**中启用 **Cashbook**。
 
 ## 开发
 

@@ -2,7 +2,7 @@
 
 [中文说明](README.zh.md)
 
-An [Obsidian](https://obsidian.md) plugin for bookkeeping with a calculator keypad and human-readable monthly Markdown files.
+An [Obsidian](https://obsidian.md) plugin for bookkeeping with a calculator keypad and human-readable monthly Markdown files. Available in the [community plugin directory](https://community.obsidian.md/plugins/cashbook).
 
 <p align="center">
   <img src="assets/screenshots/stats-light.png" width="49%" alt="Stats, light theme">
@@ -75,10 +75,18 @@ Each ledger stores one Markdown file per month at `Cashbook/<ledger>/YYYY-MM.md`
 
 Requires Obsidian 1.7.2 or newer.
 
+**From Obsidian (recommended):**
+
+1. Open **Settings → Community plugins** and turn off Restricted mode if prompted.
+2. Select **Browse**, search for **Cashbook**, then install and enable it.
+
+Or install from the [plugin page](https://community.obsidian.md/plugins/cashbook).
+
+**Manually:**
+
 1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](../../releases).
 2. Put the three files in `<vault>/.obsidian/plugins/cashbook/`.
-3. Open **Settings** and select **Community plugins**.
-4. Enable **Cashbook**.
+3. Enable **Cashbook** under **Settings → Community plugins**.
 
 ## Development
 
