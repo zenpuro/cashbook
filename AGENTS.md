@@ -7,6 +7,16 @@ Obsidian 零门槛记账插件：3 秒记一笔（计算器键盘），人可读
 - `npm run lint` — ESLint（官方同款 `eslint-plugin-obsidianmd`），**0 errors 0 warnings**（`--max-warnings 0`）
 - `npm run build` — `tsc --noEmit` + esbuild production 打包出 `main.js`
 - `npm test` — Vitest（jsdom + `tests/mocks/obsidian.ts` 运行时桩）+ `scripts/check-i18n.mjs`
+- `npm run sync-vault` — 新构建 `main.js` + `styles.css` 拷入验证 vault 并校验哈希（完成门）
+
+## 完成标准
+
+代码改动只有同时满足才算完成：
+
+1. `npm run build` 成功。
+2. `npm run sync-vault` 成功，且完成回复里贴出它的输出（两个文件哈希 + vault 路径）。
+
+lint 与 test 由 pre-commit hook 保证。
 
 ## 目录
 
