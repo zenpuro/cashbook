@@ -21,7 +21,7 @@ Preconditions: baseline; settings open (`await click('[data-cb-settings]'); awai
 
 - Kind: `await click('[data-cb-cat-kind="income"]');` → rows become the income set (`data-cb-cat-row` ids); toggle back.
 - Preset vs custom: `q('[data-cb-cat-row="food"]')` has `[data-cb-cat-icon]` but no `[data-cb-cat-rename]` / `[data-cb-cat-delete]`.
-- Add: in the row containing `[data-cb-category-add]`, set the text input's value + fire `input`, click the row's first button (the icon button, no data handle) → picker opens; `await click('.cb-icon-cell[data-cb-icon="coffee"]');` then `await click('[data-cb-category-add]');` → a `data-cb-cat-row="custom-…"` row appears and `data.json` `categories[ledger]` gains `{id:'custom-…', icon:'coffee', preset:false}`.
+- Add: in the row containing `[data-cb-category-add]`, `set('input', '自定义分类')`, click the row's first button (the icon button, no data handle) → picker opens; `await click('.cb-icon-cell[data-cb-icon="coffee"]');` then `await click('[data-cb-category-add]');` → a `data-cb-cat-row="custom-…"` row appears and `data.json` `categories[ledger]` gains `{id:'custom-…', icon:'coffee', preset:false}`.
 - Icon: `await click('[data-cb-cat-row="food"] [data-cb-cat-icon]'); await wait('.cb-icon-cell');` → `.cb-icon-cell.mod-cta` matches the row's `data-cb-icon`; click another cell → row icon and `data.json` update. Restore the original icon afterwards.
 - Rename/delete (custom row): 改名 opens RenameModal (保存 button); 删除 arms to 确认删除 on the first click and removes the row + `data.json` entry on the second.
 - Persistence is proven from `<vault>/.obsidian/plugins/cashbook/data.json`, not the row label alone.

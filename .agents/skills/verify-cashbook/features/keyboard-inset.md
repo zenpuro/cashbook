@@ -51,7 +51,7 @@ await sleep(600);
 
 Run the same measurement block as above. Assert `inset === '320px'`, `gap === 320`, both booleans true, `lifted === true`, and every `radius` entry `'24px'`. Do not dispatch any event in this leg.
 
-Close the keyboard: `delete vv.height; vv.dispatchEvent(new Event('resize')); await sleep(350);` → `inset === '0px'`, `gap === 0`, `lifted === false`, and the two bottom `radius` entries `'0px'`. Close the sheet via the topmost close button (see README) → the container's `--cb-keyboard-inset` property is gone (`''`) and `cb-sheet-lifted` is absent.
+Close the keyboard: `delete vv.height; vv.dispatchEvent(new Event('resize')); await sleep(350);` → `inset === '0px'`, `gap === 0`, `lifted === false`, and the two bottom `radius` entries `'0px'`. Close the sheet with `await close(500);` (the helper waits out the animation; `Modal.close` still runs 250ms after the click, so the longer wait is what the detach assert needs) → the container's `--cb-keyboard-inset` property is gone (`''`) and `cb-sheet-lifted` is absent.
 
 ### Capacitor events, viewport untouched (leg D)
 
@@ -67,7 +67,7 @@ window.Capacitor = { Plugins: { Keyboard: { addListener: (ev, cb) => {
 
 Reopen the NoteSheet, then fire **every** Show callback (`window.__kbCbs.keyboardWillShow({ keyboardHeight: 320 })` and `window.__kbCbs.keyboardDidShow({ keyboardHeight: 320 })`), with **no** viewport shadow and no event dispatch; `await sleep(350)` and run the same measurement block. Assert `inset === '320px'`, `gap === 320`, both booleans true, `lifted === true`, and every `radius` entry `'24px'`. Fire `keyboardWillHide({})` → `inset === '0px'`, `gap === 0`, `lifted === false`, bottom `radius` entries `'0px'`. Shot `note-capacitor` and read the PNG.
 
-Detach: close the sheet, sleep 500ms → property `''`, `cb-sheet-lifted` absent, `__kbRemoved` covers every registered event, and firing `keyboardWillShow` again leaves the property `''`. Restore: `delete window.Capacitor; delete window.__kbCbs; delete window.__kbRemoved;` (save/restore any pre-existing `window.Capacitor` first).
+Detach: `await close(500);` → property `''`, `cb-sheet-lifted` absent, `__kbRemoved` covers every registered event, and firing `keyboardWillShow` again leaves the property `''`. Restore: `delete window.Capacitor; delete window.__kbCbs; delete window.__kbRemoved;` (save/restore any pre-existing `window.Capacitor` first).
 
 ## Gotchas
 
@@ -77,4 +77,4 @@ Detach: close the sheet, sleep 500ms → property `''`, `cb-sheet-lifted` absent
 - `shot` triggers a window resize in this Electron setup. Take shots only after geometry asserts, and re-assert geometry after any shot you rely on.
 - The padding transition runs 0.2s; sleep past it before reading rects.
 - Desktop never installs `watchKeyboard` (`Platform.isMobile` gate); run this recipe on mobile only.
-- `Modal.close` runs a closing animation before `onClose`. At 250ms the property can still read the old inset; sleep at least 500ms before asserting it is gone.
+- `Modal.close` runs a closing animation before `onClose`; `close(ms)` waits `ms` past the click — 500 is enough, 250 is not.

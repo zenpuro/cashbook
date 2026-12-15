@@ -269,6 +269,28 @@ async function closeBrowser() {
 	return { closed: true };
 }
 
+// Exit-code contract with release.mjs (passthrough) and the release skill.
+// Each nonzero check exit carries its next action; SKILL.md defers to this.
+const CHECK_EXITS = {
+	'login-required': 2,
+	'button-not-found': 3,
+	'check-timeout': 4,
+	'version-missing': 5,
+	'rate-limited': 6,
+};
+
+export function guidanceFor(code) {
+	/** @type {Record<number, string | undefined>} */
+	const map = {
+		2: 'session expired: Chrome is on the sign-in page. Ask the user to sign in there, then rerun the same command. Never type credentials.',
+		3: 'page has no Check for new releases button. Read the page; a fresh submission can be under review.',
+		4: 'check still running after 90 seconds. The scan is server-side; rerun later with status.',
+		5: 'page did not contain the expected version. Verify the release published, then rerun check.',
+		6: 'site rate-limited the check. Wait at least 10 minutes (observed up to ~25), then rerun once.',
+	};
+	return map[code];
+}
+
 const invokedDirectly =
 	process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 
@@ -286,11 +308,13 @@ if (invokedDirectly) {
 		}
 
 		console.log(JSON.stringify({ profile: PROFILE, port: PORT, ...result }, null, 2));
-		if (command === 'check' && result.action === 'login-required') process.exit(2);
-		if (command === 'check' && result.action === 'button-not-found') process.exit(3);
-		if (command === 'check' && result.action === 'check-timeout') process.exit(4);
-		if (command === 'check' && result.action === 'rate-limited') process.exit(6);
-		if (command === 'check' && result.expectedVersion && !result.versionSeen) process.exit(5);
+		if (command === 'check') {
+			const code = CHECK_EXITS[result.action] ?? (result.expectedVersion && !result.versionSeen ? 5 : 0);
+			if (code) {
+				console.error(`exit ${code} — ${guidanceFor(code)}`);
+				process.exit(code);
+			}
+		}
 	} catch (error) {
 		console.error(`community harness failed: ${error.message}`);
 		process.exit(1);

@@ -14,7 +14,7 @@ From the repo root (`D:/repo/zenpuro/cashbook`):
 1. `npm run build` — `up` copies `main.js` / `manifest.json` / `styles.css` into the test vault's `.obsidian/plugins/cashbook/`.
 2. `node .agents/skills/verify-cashbook/harness/live.mjs up` — default is mobile emulation (390x844 at 2x); `--desktop` for desktop layout (1280x800).
 
-Ready = `ready {"pid":…,"port":…,"mode":"mobile",…}`. The instance persists across commands (launched via WMI so shell process-tree cleanup cannot kill it; tracked in `temp/state.json`). `up` reuses a live instance and auto-clicks the vault-trust dialog on first open. `mode <mobile|desktop>` hot-switches the surface on the live instance. After rebuilding `main.js`, run `down` first so the next `up` loads the new build. Teardown: `down`.
+Ready = `ready {"pid":…,"port":…,"mode":"mobile",…}`. The instance persists across commands (launched via WMI so shell process-tree cleanup cannot kill it; tracked in `temp/state.json`). `up` reuses a live instance and auto-clicks the vault-trust dialog on first open. `mode <mobile|desktop>` hot-switches the surface on the live instance. A rebuilt `main.js`/`styles.css`/`manifest.json` makes a live instance stale: `up` then refuses and tells you to `down && up` (`--force` overrides). Teardown: `down`.
 
 Obsidian.exe is discovered at `D:/software/Obsidian/Obsidian.exe` or `%LOCALAPPDATA%`; override with `OBSIDIAN_EXE`.
 
@@ -28,9 +28,9 @@ Checks: pid alive, CDP responds, the instance owns the test vault (isolation gua
 
 ## Drive
 
-Stable handles are the `data-*` attributes in `docs/design.md` (验证标记). Two verbs, run from anywhere:
+Stable handles are the `data-cb-*` attributes in `src/ui` (`grep -rhoE 'data-cb-[a-z-]+' src/ui | sort -u`; `tests/docs/agent-refs.test.ts` fails if a doc names a dead one). Two verbs, run from anywhere:
 
-- `node …/harness/live.mjs eval "<js>"` — runs inside the app page with helpers `q(sel)`, `wait(sel)` (polls up to 8s), `click(sel)` (wait + click), `sleep(ms)`; prints the returned value as JSON.
+- `node …/harness/live.mjs eval "<js>"` — runs inside the app page with helpers `q(sel)`, `wait(sel)` (polls up to 8s), `click(sel)` (wait + click), `set(sel, value)` (assign + fire `input`, scoped to the topmost modal — assigning `.value` alone leaves a stale draft), `close(ms)` (click the topmost modal's close button — host `.modal-close-button`/`.modal-header-button` — then wait out the animation), `sleep(ms)`; prints the returned value as JSON.
 - `node …/harness/live.mjs shot <name>` — screenshots the real window to `temp/shots/<mode>/<name>.png`.
 - `node …/harness/live.mjs mode <mobile|desktop>` — hot-switches surface (`app.emulateMobile` + viewport metrics; the resize re-measures the view's bottom inset). Survives the window reload the switch can trigger. If the reload leaves the view unmounted (doctor reports `plugin/view missing` with `view:false`), run `eval "app.commands.executeCommandById('cashbook:open')"` and doctor again.
 
@@ -44,7 +44,7 @@ node …/harness/live.mjs shot add-modal
 ## Desktop quirks (Obsidian 1.15)
 
 - Settings is its own window (`设置 - …homet `about:blank`), created hidden and never repainted while hidden. To screenshot it: `window.electron.remote.BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('设置'))` → `setBounds` + `show()`, capture on that target, then `hide()`. Sheets opened from settings render in that window too.
-- The host close affordance is `.modal-close-button` on mobile sheets, but `.modal-header-button` on desktop and on the settings window on both surfaces; close helpers must accept both.
+- The host close affordance is `.modal-close-button` on mobile sheets, but `.modal-header-button` on desktop and on the settings window on both surfaces; the `close()` helper accepts both.
 - `app.setting` survives `mode` switches bound to the discarded document; prefer a fresh `up` per surface over hot-switching once settings has been opened.
 
 ## Evidence
@@ -57,5 +57,6 @@ Shots and the test vault at `<repo>/temp/{shots,vault}/` (`<repo>` = cashbook re
 
 ## Helpers
 
-- `live.mjs up [--desktop] | doctor | mode <mobile|desktop> | eval <js> | shot <name> | prove | down | clean`
+- `live.mjs up [--desktop] | doctor | mode <mobile|desktop> | eval <js> | shot <name> | prove | down | clean` — `up` refuses a stale live instance (source artifact hash changed) until `down && up`; `--force` overrides.
+- In-page eval helpers: `q`, `wait`, `click`, `set`, `close`, `sleep` (semantics in Drive).
 - Feature map: [`features/README.md`](features/README.md)

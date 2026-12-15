@@ -22,7 +22,7 @@ Preconditions: baseline; view mounted; set `mode` first — the picker differs b
 - Open: `await click('[data-cb-month]');` → mobile waits `[data-cb-picker-year-col]` (wheel); **desktop waits `[data-cb-month-cell]` (MonthGridSheet, title 选择月份)**. Shot `month-sheet`.
 - Wheel (mobile): 2000..currentYear, month column truncated to the current month in the current year. Init: `return { y: q('[data-cb-picker-year-col]').scrollTop, m: q('[data-cb-picker-month-col]').scrollTop };` → `(year - 2000) * 44` and `(month - 1) * 44`; centered items carry `is-active`. Tap: `await click('[data-cb-picker-month="3"]');` → `scrollTop` 88. Jump + confirm: set both columns' `scrollTop` (or tap items), then `await click('[data-cb-picker-confirm]');`.
 - Grid (desktop): title is the year (`2026年` / `2026`); 12 cells `data-cb-month-cell="YYYY-MM"` labeled 1月…12月; the view month carries `is-active`. ‹ `data-cb-cal-prev` / › `data-cb-cal-next` page years: › disabled at the current year, ‹ disabled at 2000, months after the current month disabled in the current year. `await click('[data-cb-month-cell="2025-03"]');` → label reads 2025年3月, totals reload (empty month shows zeros), reopening shows 2025年 with 2025-03 active.
-- Dismiss: `await click('[data-cb-picker-cancel]');` (wheel) or the host close button (see README) → sheet gone, month unchanged.
+- Dismiss: `await click('[data-cb-picker-cancel]');` (wheel) or `await close();` (helper clicks the host close button, see README) → sheet gone, month unchanged.
 
 ## Gotchas
 

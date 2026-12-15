@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyPage } from '../../.agents/skills/release-cashbook/harness/community.mjs';
+import { classifyPage, guidanceFor } from '../../.agents/skills/release-cashbook/harness/community.mjs';
 
 const ACCOUNT = 'https://community.obsidian.md/account/plugins/cashbook';
 
@@ -52,5 +52,18 @@ describe('community page classification', () => {
 			body: 'Your manifest points at version 0.1.1. A scan has been queued.',
 		});
 		expect(page.state).toBe('check-complete');
+	});
+});
+
+describe('exit guidance', () => {
+	// The SKILL.md exit-code table lives here so every consumer sees it on stderr.
+	it('names the next action for every nonzero exit code', () => {
+		for (const code of [2, 3, 4, 5, 6]) {
+			expect(guidanceFor(code), `code ${code}`).toMatch(/[A-Z].*\.$/);
+		}
+	});
+	it('is silent for success and unknown codes', () => {
+		expect(guidanceFor(0)).toBeUndefined();
+		expect(guidanceFor(7)).toBeUndefined();
 	});
 });

@@ -4,6 +4,7 @@
 // user's running Obsidian and real vaults are never touched.
 // Usage: node live.mjs <up [--desktop]|doctor|mode <mobile|desktop>|eval <js>|shot <name>|prove|down|clean>
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,6 +84,31 @@ async function connect(port) {
 				throw new Error('timeout waiting for ' + s);
 			};
 			const click = async (s) => { (await wait(s)).click(); };
+			// Set an input's value and fire input (host onChange listens for the
+			// event; assigning .value alone leaves a stale draft). Query is scoped
+			// to the TOPMOST modal first so sheet inputs never hit the settings
+			// page underneath, then falls back to the document.
+			const set = (s, v) => {
+				const top = [...document.querySelectorAll('.modal-container')].pop();
+				const el = (top && top.querySelector(s)) || document.querySelector(s);
+				if (!el) throw new Error('no element for ' + s);
+				el.value = v;
+				el.dispatchEvent(new Event('input'));
+				return el.value;
+			};
+			// Topmost modal only: q('.modal-close-button') hits the bottom modal (first in DOM).
+			const qTop = (s) => [...document.querySelectorAll('.modal-container')].pop()?.querySelector(s) ?? null;
+			// Obsidian's onChange listens on 'input'; assigning .value alone is a silent noop.
+			const type = async (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); await sleep(50); };
+			// Close the topmost modal: q('.modal-close-button') would hit the bottom
+			// modal (first in DOM); the close button is .modal-close-button on mobile
+			// sheets but .modal-header-button on desktop/settings windows.
+			const close = async (ms = 350) => {
+				const c = [...document.querySelectorAll('.modal-container')].pop();
+				if (!c) throw new Error('no modal open to close');
+				(c.querySelector('.modal-close-button, .modal-header-button') ?? c).click();
+				await sleep(ms);
+			};
 			return await (async () => { ${code} })();
 		})()`;
 		for (let i = 0; ; i++) {
@@ -154,6 +180,13 @@ function seedVault() {
 async function up(desktop) {
 	const existing = readState();
 	if (existing) {
+		const sha = (p) => fs.existsSync(p) ? createHash('sha256').update(fs.readFileSync(p)).digest('hex') : '-';
+		const pluginDir = path.join(vault, '.obsidian', 'plugins', 'cashbook');
+		const stale = ['main.js', 'manifest.json', 'styles.css'].filter((f) => sha(path.join(repo, f)) !== sha(path.join(pluginDir, f)));
+		if (stale.length && !process.argv.includes('--force')) {
+			console.error(`stale instance: ${stale.join(', ')} changed since launch. The running Obsidian still loads the old build; run: down && up`);
+			process.exit(1);
+		}
 		console.log('already up', JSON.stringify(existing));
 		return existing;
 	}

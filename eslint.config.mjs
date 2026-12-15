@@ -64,6 +64,15 @@ export default [
 		},
 	},
 	{
+		// Repo style contract (docs/design.md 验收) enforced as lint, not prose.
+		// Scoped to source files: the core indent rule crashes on the JSON AST.
+		files: ['**/*.ts', '**/*.js', '**/*.mjs'],
+		rules: {
+			indent: ['error', 'tab', { SwitchCase: 1 }],
+			quotes: ['error', 'single', { avoidEscape: true }],
+		},
+	},
+	{
 		files: ['tests/**/*.ts', '*.config.ts'],
 		languageOptions: {
 			globals: {

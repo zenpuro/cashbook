@@ -13,12 +13,12 @@ Maintained source for verifying cashbook's user-facing UI. Read the index, then 
 
 - Start every recipe from the baseline unless its preconditions say otherwise; `clean` + `up` resets the vault.
 - `prove` covers both surfaces with per-surface layout assertions. A single-surface recipe sets `mode` first; sheet geometry differs (mobile bottom sheet vs desktop centered modal).
-- Prefer the `data-*` handles from `docs/design.md` over CSS classes or DOM position.
+- Prefer `data-cb-*` handles (the set lives in `src/ui`; grep is the list) over CSS classes or DOM position.
 - Act with `live.mjs eval "await click('…'); …"`, then `live.mjs shot <name>` the resulting state. Snippets below are the JS body passed to `eval`.
 - Side effects are proven by reading the vault markdown on disk, not the DOM alone.
 - A layout claim needs a screenshot or `getBoundingClientRect` numbers from `eval`.
 - Do not report a skipped entry point as verified through a different path.
-- Stacked modals: `q('.modal-close-button')` hits the **bottom** modal (first in DOM). Close the topmost one via `[...document.querySelectorAll('.modal-container')].pop().querySelector('.modal-close-button, .modal-header-button')`, and `await sleep(300)` after any close before reading underlying state — Obsidian animates the removal.
+- Stacked modals: `q('.modal-close-button')` hits the **bottom** modal (first in DOM). Use the `close(ms)` helper — it clicks the topmost modal's close button (host `.modal-close-button` on mobile sheets, `.modal-header-button` on desktop/settings) and waits out the removal animation; pass a larger ms only if a leg still reads stale state.
 
 ## Scoped runs
 
