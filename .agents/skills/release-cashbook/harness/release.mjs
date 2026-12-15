@@ -5,28 +5,32 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const REPO = path.resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
-const HARNESS = path.dirname(fileURLToPath(import.meta.url));
+// vitest imports this module under a non-file URL; only direct runs need real paths.
+const isFileUrl = import.meta.url.startsWith('file:');
+const HARNESS = isFileUrl ? path.dirname(fileURLToPath(import.meta.url)) : process.cwd();
+const REPO = isFileUrl ? path.resolve(HARNESS, '../../../../') : process.cwd();
 const GH_REPO = 'zenpuro/cashbook';
 const ASSETS = ['main.js', 'manifest.json', 'styles.css'];
 
-const args = parseArgs(process.argv.slice(2));
+let args;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function parseArgs(argv) {
-	const out = { version: null, notes: null, dryRun: false, skipCommunity: false };
-	for (let i = 0; i < argv.length; i++) {
-		const arg = argv[i];
-		if (arg === '--version') out.version = argv[++i];
-		else if (arg === '--notes') out.notes = argv[++i];
+	const out = { mode: 'release', version: null, notes: null, dryRun: false, skipCommunity: false };
+	const rest = argv[0] === 'verify' ? argv.slice(1) : argv;
+	if (argv[0] === 'verify') out.mode = 'verify';
+	for (let i = 0; i < rest.length; i++) {
+		const arg = rest[i];
+		if (arg === '--version') out.version = rest[++i];
+		else if (arg === '--notes') out.notes = rest[++i];
 		else if (arg === '--dry-run') out.dryRun = true;
 		else if (arg === '--skip-community') out.skipCommunity = true;
 		else throw new Error(`unknown argument: ${arg}`);
 	}
 	if (!out.version) {
-		throw new Error('usage: release.mjs --version x.y.z --notes notes.md [--dry-run] [--skip-community]');
+		throw new Error('usage: release.mjs [verify] --version x.y.z [--notes notes.md] [--dry-run] [--skip-community]');
 	}
 	if (!/^\d+\.\d+\.\d+$/.test(out.version)) throw new Error('version must look like x.y.z');
 	return out;
@@ -40,17 +44,29 @@ function shellFor(cmd) {
 	return process.platform === 'win32' && cmd === 'npm';
 }
 
-function run(cmd, argv) {
-	const result = spawnSync(cmd, argv, { cwd: REPO, stdio: 'inherit', shell: shellFor(cmd) });
+function run(cmd, argv, timeoutMs = 120_000) {
+	const result = spawnSync(cmd, argv, {
+		cwd: REPO,
+		stdio: 'inherit',
+		shell: shellFor(cmd),
+		timeout: timeoutMs,
+		killSignal: 'SIGTERM',
+	});
 	if (result.error) throw result.error;
-	if (result.status !== 0) throw new Error(`${cmd} ${argv.join(' ')} exited ${result.status}`);
+	if (result.status !== 0) throw new Error(`${cmd} ${argv.join(' ')} exited ${result.status ?? result.signal}`);
 }
 
-function capture(cmd, argv) {
-	const result = spawnSync(cmd, argv, { cwd: REPO, encoding: 'utf8', shell: shellFor(cmd) });
+function capture(cmd, argv, timeoutMs = 60_000) {
+	const result = spawnSync(cmd, argv, {
+		cwd: REPO,
+		encoding: 'utf8',
+		shell: shellFor(cmd),
+		timeout: timeoutMs,
+		killSignal: 'SIGTERM',
+	});
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
-		throw new Error(`${cmd} ${argv.join(' ')} exited ${result.status}: ${(result.stderr || '').trim()}`);
+		throw new Error(`${cmd} ${argv.join(' ')} exited ${result.status ?? result.signal}: ${(result.stderr || '').trim()}`);
 	}
 	return (result.stdout || '').trim();
 }
@@ -133,7 +149,7 @@ function commitRelease() {
 	step('commit and tag');
 	run('git', ['add', 'manifest.json', 'package.json', 'versions.json']);
 	try {
-		run('git', ['commit', '-m', `chore(release): ${args.version}`]);
+		run('git', ['commit', '-m', `chore(release): ${args.version}`], 300_000);
 	} catch (error) {
 		rollbackBump();
 		throw error;
@@ -145,12 +161,8 @@ function commitRelease() {
 
 async function push() {
 	step('push main and tag');
-	await retry('push main', () =>
-		run('git', ['-c', 'http.proxy=', '-c', 'https.proxy=', 'push', 'origin', 'main']),
-	);
-	await retry('push tag', () =>
-		run('git', ['-c', 'http.proxy=', '-c', 'https.proxy=', 'push', 'origin', args.version]),
-	);
+	await retry('push main', () => run('git', ['push', 'origin', 'main']));
+	await retry('push tag', () => run('git', ['push', 'origin', args.version]));
 }
 
 async function getRelease() {
@@ -191,7 +203,7 @@ async function watchWorkflow() {
 	if (!runRecord) throw new Error(`no release workflow run found for ${args.version}`);
 	console.log(`watching run ${runRecord.databaseId}`);
 	await retry('gh run watch', () =>
-		run('gh', ['run', 'watch', String(runRecord.databaseId), '--repo', GH_REPO, '--exit-status']),
+		run('gh', ['run', 'watch', String(runRecord.databaseId), '--repo', GH_REPO, '--exit-status'], 600_000),
 	);
 }
 
@@ -211,6 +223,55 @@ function verifyAssets(release) {
 		throw new Error(`release assets are ${names.join(', ')}, expected ${expected.join(', ')}`);
 	}
 	console.log(`assets ok: ${names.join(', ')}`);
+}
+
+export function parseRemoteRefs(raw) {
+	const refs = {};
+	for (const line of raw.split('\n')) {
+		const [sha, ref] = line.split('\t');
+		if (sha && ref) refs[ref] = sha;
+	}
+	return refs;
+}
+
+export function checkRemoteRefs({ localMain, localTag, remote, version }) {
+	const problems = [];
+	const tagRef = `refs/tags/${version}`;
+	if (remote['refs/heads/main'] !== localMain) {
+		problems.push(`remote main is ${remote['refs/heads/main'] ?? 'absent'}, local main is ${localMain}`);
+	}
+	const remoteTag = remote[tagRef] ?? remote[`${tagRef}^{}`];
+	if (!remoteTag) problems.push(`remote tag ${version} is absent`);
+	else if (remoteTag !== localTag) {
+		problems.push(`remote tag ${version} points at ${remoteTag}, local tag at ${localTag}`);
+	}
+	return problems;
+}
+
+async function verifyGroundTruth() {
+	step('verify remote ground truth');
+	const localMain = capture('git', ['rev-parse', 'main']);
+	const localTag = capture('git', ['rev-parse', args.version]);
+	const remote = parseRemoteRefs(
+		await retry('ls-remote', () =>
+			capture('git', ['ls-remote', 'origin', 'refs/heads/main', `refs/tags/${args.version}`]),
+		),
+	);
+	const problems = checkRemoteRefs({ localMain, localTag, remote, version: args.version });
+	console.log(`remote main ${remote['refs/heads/main'] ?? 'absent'}, local ${localMain}`);
+	console.log(`remote tag ${args.version} ${remote[`refs/tags/${args.version}`] ?? 'absent'}, local ${localTag}`);
+	const release = await getRelease();
+	if (!release) problems.push(`release ${args.version} does not exist`);
+	else {
+		if (release.isDraft) problems.push(`release ${args.version} is still a draft`);
+		try {
+			verifyAssets(release);
+		} catch (error) {
+			problems.push(error.message);
+		}
+	}
+	if (problems.length) throw new Error(`ground truth check failed:\n- ${problems.join('\n- ')}`);
+	console.log('ground truth ok: remote refs match local, release published with all three assets');
 }
 
 async function publish() {
@@ -235,6 +296,8 @@ async function community() {
 	const result = spawnSync(process.execPath, [path.join(HARNESS, 'community.mjs'), 'check', args.version], {
 		cwd: REPO,
 		stdio: 'inherit',
+		timeout: 240_000,
+		killSignal: 'SIGTERM',
 	});
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
@@ -244,6 +307,10 @@ async function community() {
 }
 
 async function main() {
+	if (args.mode === 'verify') {
+		await verifyGroundTruth();
+		return;
+	}
 	const { current, tagExists } = await preflight();
 
 	if (args.dryRun) {
@@ -277,11 +344,18 @@ async function main() {
 	verifyAssets(release);
 	if (release.isDraft) throw new Error('release is still a draft');
 
+	await verifyGroundTruth();
 	if (!args.skipCommunity) await community();
 	console.log(`\nreleased ${args.version}: https://github.com/${GH_REPO}/releases/tag/${args.version}`);
 }
 
-main().catch((error) => {
-	console.error(`\nrelease failed: ${error.message}`);
-	process.exit(1);
-});
+const invokedDirectly =
+	process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (invokedDirectly) {
+	args = parseArgs(process.argv.slice(2));
+	main().catch((error) => {
+		console.error(`\nrelease failed: ${error.message}`);
+		process.exit(1);
+	});
+}

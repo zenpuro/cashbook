@@ -28,9 +28,9 @@ Use a short intro and `**Added**`, `**Changed**`, or `**Fixed**` sections. End w
 node .agents/skills/release-cashbook/harness/release.mjs --version x.y.z --notes D:/repo/home/temp/cashbook-release-notes-x.y.z.md
 ```
 
-The driver runs preflight, bump, the commit hook (lint, build, test), tag, push, the release workflow, the three-asset check, publish, and `community.mjs check x.y.z`.
+The driver runs preflight, bump, the commit hook (lint, build, test), tag, push, the release workflow, the three-asset check, publish, a ground-truth verify gate, and `community.mjs check x.y.z`.
 
-`--dry-run` runs preflight and prints the plan without changing anything. `--skip-community` stops after publish.
+`--dry-run` runs preflight and prints the plan without changing anything. `--skip-community` stops after publish. `verify --version x.y.z` is read-only: it re-checks remote ground truth (remote main/tag SHAs against local, release published with the three assets) and changes nothing.
 
 ## 4. Handle the community exit code
 
@@ -47,7 +47,7 @@ The driver is idempotent. A rerun sees the existing tag or published release and
 
 ## Network retries
 
-The local proxy occasionally drops TLS. The driver retries `git push` three times and uses `git -c http.proxy= -c https.proxy=` for pushes. When calling `gh` manually, retry up to three times with a four-second wait. Do not change proxy settings permanently.
+Direct connections to github.com hang on this machine; git reaches GitHub through the global proxy config. The driver retries `git push` three times and bounds every git/gh call with a timeout, so a dead route fails fast instead of stalling. When calling `gh` manually, retry up to three times with a four-second wait. Do not change proxy settings permanently.
 
 ## Profile and safety
 
@@ -58,4 +58,6 @@ The local proxy occasionally drops TLS. The driver retries `git push` three time
 
 ## Verify
 
-After a successful run, open the release URL and the community account page. The release must be published with `main.js`, `manifest.json`, and `styles.css`. The account page must name the new version and show the scan state.
+The run ends on a ground-truth gate: remote main and tag SHAs must equal local, and the release must be published with `main.js`, `manifest.json`, and `styles.css`. A success line printed before that gate passed is not a release.
+
+To re-check later, run `release.mjs verify --version x.y.z` for the GitHub facts and `community.mjs status` for the account page (passive, no click, no rate-limit risk). The account page must name the new version and show the scan state; the scan itself is server-side and can take tens of minutes.
