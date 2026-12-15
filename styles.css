@@ -1437,8 +1437,6 @@
 	animation: cb-rise 0.24s var(--cb-ease);
 }
 
-/* Lifted above the keyboard the sheet floats free of the screen edge, so all
-   four corners round; docked at inset 0 the bottom corners stay square. */
 .is-mobile .cb-sheet-container.cb-sheet-lifted .cb-sheet {
 	border-radius: 24px;
 }
