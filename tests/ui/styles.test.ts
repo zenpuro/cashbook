@@ -26,6 +26,7 @@ afterEach(() => {
 	closeSheets(sheets);
 	Platform.isMobile = false;
 	document.body.removeClass('is-mobile');
+	for (const sheet of sheets) sheet.close();
 	document.body.innerHTML = '';
 	sheets.length = 0;
 });
@@ -231,6 +232,89 @@ describe('mobile keyboard avoidance', () => {
 			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('');
 		} finally {
 			vi.useRealTimers();
+			Reflect.deleteProperty(window, 'visualViewport');
+		}
+	});
+
+	it('lifts from Capacitor keyboard events when the viewport never changes', async () => {
+		const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+		Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+		const callbacks = new Map<string, (info: { keyboardHeight?: number }) => void>();
+		const removed: string[] = [];
+		const resolvers: Array<() => void> = [];
+		Object.defineProperty(window, 'Capacitor', {
+			configurable: true,
+			value: {
+				Plugins: {
+					Keyboard: {
+						addListener: (ev: string, cb: (info: { keyboardHeight?: number }) => void) => {
+							callbacks.set(ev, cb);
+							return new Promise<{ remove: () => void }>((resolve) => {
+								resolvers.push(() => resolve({ remove: () => removed.push(ev) }));
+							});
+						},
+					},
+				},
+			},
+		});
+		const fire = (ev: string, info: { keyboardHeight?: number }): void => {
+			const cb = callbacks.get(ev);
+			if (!cb) throw new Error('no listener registered for ' + ev);
+			cb(info);
+		};
+		try {
+			const { host } = makeHost();
+			new NoteSheet(host.app, '', () => {}).open();
+			const sheet = sheets.at(-1);
+			if (!sheet) throw new Error('no sheet was opened');
+			const inset = (): string => sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset');
+			expect(inset()).toBe('0px');
+			for (const resolve of resolvers) resolve();
+			await new Promise((r) => window.setTimeout(r, 0));
+
+			fire('keyboardWillShow', { keyboardHeight: 320 });
+			expect(inset()).toBe('320px');
+			fire('keyboardWillHide', {});
+			expect(inset()).toBe('0px');
+
+			sheet.close();
+			expect(inset()).toBe('');
+			expect(callbacks.size).toBeGreaterThan(0);
+			expect([...removed].sort()).toEqual([...callbacks.keys()].sort());
+			fire('keyboardWillShow', { keyboardHeight: 320 });
+			expect(inset()).toBe('');
+		} finally {
+			Reflect.deleteProperty(window, 'visualViewport');
+			Reflect.deleteProperty(window, 'Capacitor');
+		}
+	});
+
+	it('rounds the bottom corners while lifted above the keyboard', () => {
+		const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+		Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+		try {
+			const { host } = makeHost();
+			new NoteSheet(host.app, '', () => {}).open();
+			const sheet = sheets.at(-1);
+			if (!sheet) throw new Error('no sheet was opened');
+			const radius = (): string => getComputedStyle(sheet.modalEl).borderRadius;
+			expect(sheet.containerEl.hasClass('cb-sheet-lifted')).toBe(false);
+			expect(radius()).toBe('24px 24px 0 0');
+
+			viewport.height = window.innerHeight - 320;
+			viewport.dispatchEvent(new Event('resize'));
+			expect(sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset')).toBe('320px');
+			expect(sheet.containerEl.hasClass('cb-sheet-lifted')).toBe(true);
+			expect(radius()).toBe('24px');
+
+			viewport.height = window.innerHeight;
+			viewport.dispatchEvent(new Event('resize'));
+			expect(sheet.containerEl.hasClass('cb-sheet-lifted')).toBe(false);
+			expect(radius()).toBe('24px 24px 0 0');
+
+			sheet.close();
+			expect(sheet.containerEl.hasClass('cb-sheet-lifted')).toBe(false);
+		} finally {
 			Reflect.deleteProperty(window, 'visualViewport');
 		}
 	});

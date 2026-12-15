@@ -27,20 +27,26 @@ export class SheetModal extends Modal {
 	}
 
 	/** The soft keyboard overlays the bottom-anchored sheet (iOS never resizes
-	 * the layout viewport). Measure keyboard + host keyboard-toolbar height into
-	 * --cb-keyboard-inset so CSS lifts the sheet above them; 0 when closed.
+	 * the layout viewport). On Obsidian iOS the visualViewport does not report
+	 * the keyboard at all; the Capacitor Keyboard plugin events do, so they are
+	 * the primary signal and the viewport delta + poll stay as fallbacks.
+	 * Measure keyboard + host keyboard-toolbar height into --cb-keyboard-inset
+	 * so CSS lifts the sheet above them; 0 when closed.
 	 * Modal has no Component register helpers, so detach by hand on close. */
 	private watchKeyboard(): void {
+		let kbHeight = 0;
+		let detached = false;
 		const sync = (): void => {
-			let inset = 0;
+			let inset = kbHeight;
 			const viewport = window.visualViewport;
-			if (viewport) inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+			if (viewport) inset = Math.max(inset, Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
 			const toolbar = document.querySelector('.mobile-toolbar')?.getBoundingClientRect();
 			if (toolbar && toolbar.height > 0) inset = Math.max(inset, window.innerHeight - toolbar.top);
 			const value = Math.round(inset) + 'px';
 			if (this.containerEl.style.getPropertyValue('--cb-keyboard-inset') !== value) {
 				this.containerEl.style.setProperty('--cb-keyboard-inset', value);
 			}
+			this.containerEl.toggleClass('cb-sheet-lifted', inset > 0);
 		};
 		sync();
 		window.addEventListener('resize', sync);
@@ -49,7 +55,35 @@ export class SheetModal extends Modal {
 		viewport?.addEventListener('scroll', sync);
 		// iOS can open the keyboard without firing any of those events, so poll too.
 		const poll = window.setInterval(sync, 200);
+		const handles: Array<{ remove: () => void }> = [];
+		const cap = (window as unknown as {
+			Capacitor?: {
+				Plugins?: {
+					Keyboard?: {
+						addListener?: (ev: string, cb: (info: { keyboardHeight?: number }) => void) => Promise<{ remove: () => void }>;
+					};
+				};
+			};
+		}).Capacitor?.Plugins?.Keyboard;
+		if (cap?.addListener) {
+			for (const ev of ['keyboardWillShow', 'keyboardDidShow', 'keyboardWillHide', 'keyboardDidHide']) {
+				const show = ev.endsWith('Show');
+				void cap.addListener(ev, (info) => {
+					if (detached) return;
+					const height = info.keyboardHeight;
+					if (!show) kbHeight = 0;
+					else if (typeof height === 'number' && Number.isFinite(height) && height > 0) kbHeight = height;
+					sync();
+				}).then((handle) => {
+					if (detached) handle.remove();
+					else handles.push(handle);
+				});
+			}
+		}
 		this.detachKeyboardSync = () => {
+			detached = true;
+			kbHeight = 0;
+			for (const handle of handles) handle.remove();
 			window.clearInterval(poll);
 			window.removeEventListener('resize', sync);
 			viewport?.removeEventListener('resize', sync);
@@ -63,6 +97,7 @@ export class SheetModal extends Modal {
 		this.detachKeyboardSync?.();
 		this.detachKeyboardSync = null;
 		this.containerEl.style.removeProperty('--cb-keyboard-inset');
+		this.containerEl.removeClass('cb-sheet-lifted');
 		this.modalEl.removeClass('cb-sheet');
 		this.containerEl.removeClass('cb-sheet-container');
 		this.contentEl.empty();

@@ -61,6 +61,7 @@ afterEach(() => {
 	closeSheets(sheets);
 	Platform.isMobile = false;
 	setLocale('zh');
+	for (const sheet of sheets) sheet.close();
 	document.body.innerHTML = '';
 	sheets.length = 0;
 });

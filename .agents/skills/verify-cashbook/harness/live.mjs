@@ -110,6 +110,12 @@ async function withClient(fn) {
 	const c = await connect(s.port);
 	try {
 		await c.send('Emulation.setDeviceMetricsOverride', metrics(s.mode));
+		// An occluded window throttles CSS transitions/animations, so the host
+		// modal-close animation never fires animationend and the sheet stalls
+		// half-dismissed. Treat the page as focused for deterministic geometry
+		// and close behavior.
+		await c.send('Page.bringToFront');
+		await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });
 		return await fn(c, s);
 	} finally {
 		c.ws.close();

@@ -47,6 +47,7 @@ afterEach(() => {
 	closeSheets(sheets);
 	vi.useRealTimers();
 	Platform.isMobile = false;
+	for (const sheet of sheets) sheet.close();
 	document.body.innerHTML = '';
 	sheets.length = 0;
 });

@@ -1437,6 +1437,10 @@
 	animation: cb-rise 0.24s var(--cb-ease);
 }
 
+.is-mobile .cb-sheet-container.cb-sheet-lifted .cb-sheet {
+	border-radius: 24px;
+}
+
 /* The keypad needs more height than a picker sheet. Flex column + the
    shrinkable grid keep every row visible without an outer scrollbar. */
 .is-mobile .cb-sheet-container .cb-sheet.cb-modal {
