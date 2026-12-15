@@ -1,6 +1,6 @@
 {
   "name": "cashbook",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Obsidian plugin for frictionless bookkeeping: 3-second entry with a calculator keypad, human-readable monthly markdown as the source of truth.",
   "main": "main.js",
   "engines": {
