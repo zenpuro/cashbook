@@ -233,6 +233,59 @@ describe('mobile keyboard avoidance', () => {
 			Reflect.deleteProperty(window, 'visualViewport');
 		}
 	});
+
+	it('lifts from Capacitor keyboard events when the viewport never changes', async () => {
+		const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+		Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+		const callbacks = new Map<string, (info: { keyboardHeight?: number }) => void>();
+		const removed: string[] = [];
+		const resolvers: Array<() => void> = [];
+		Object.defineProperty(window, 'Capacitor', {
+			configurable: true,
+			value: {
+				Plugins: {
+					Keyboard: {
+						addListener: (ev: string, cb: (info: { keyboardHeight?: number }) => void) => {
+							callbacks.set(ev, cb);
+							return new Promise<{ remove: () => void }>((resolve) => {
+								resolvers.push(() => resolve({ remove: () => removed.push(ev) }));
+							});
+						},
+					},
+				},
+			},
+		});
+		const fire = (ev: string, info: { keyboardHeight?: number }): void => {
+			const cb = callbacks.get(ev);
+			if (!cb) throw new Error('no listener registered for ' + ev);
+			cb(info);
+		};
+		try {
+			const { host } = makeHost();
+			new NoteSheet(host.app, '', () => {}).open();
+			const sheet = sheets.at(-1);
+			if (!sheet) throw new Error('no sheet was opened');
+			const inset = (): string => sheet.containerEl.style.getPropertyValue('--cb-keyboard-inset');
+			expect(inset()).toBe('0px');
+			for (const resolve of resolvers) resolve();
+			await new Promise((r) => setTimeout(r, 0));
+
+			fire('keyboardWillShow', { keyboardHeight: 320 });
+			expect(inset()).toBe('320px');
+			fire('keyboardWillHide', {});
+			expect(inset()).toBe('0px');
+
+			sheet.close();
+			expect(inset()).toBe('');
+			expect(callbacks.size).toBeGreaterThan(0);
+			expect([...removed].sort()).toEqual([...callbacks.keys()].sort());
+			fire('keyboardWillShow', { keyboardHeight: 320 });
+			expect(inset()).toBe('');
+		} finally {
+			Reflect.deleteProperty(window, 'visualViewport');
+			Reflect.deleteProperty(window, 'Capacitor');
+		}
+	});
 });
 
 describe('sheet chrome', () => {
