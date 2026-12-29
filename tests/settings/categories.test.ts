@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from '../../src/i18n';
-import type { Category } from '../../src/model';
+import { cents, type Category } from '../../src/model';
 import { categoryName } from '../../src/ui/settings-tab';
 import { button, fireText, flush, lastModal, makeTab, notices, q } from './helpers';
 
@@ -34,7 +34,7 @@ describe('category add', () => {
 	it('keeps the typed name when an icon is picked before adding', async () => {
 		const { settings, container } = makeTab();
 		fireText(addInput(container), '咖啡');
-		q(container, '[data-cb-section="categories"] button[data-icon]').click();
+		q(container, '[data-cb-cat-new-icon]').click();
 		q(lastModal().contentEl, '[data-cb-icon="coffee"]').click();
 		await flush();
 		q(container, '[data-cb-category-add]').click();
@@ -51,6 +51,15 @@ describe('category add', () => {
 		addCategory(container, '奖金');
 		await flush();
 		expect(categories(settings).find((c) => c.name === '奖金')?.kind).toBe('income');
+	});
+
+	it('submits a new category on Enter', async () => {
+		const { settings, container } = makeTab();
+		const input = addInput(container);
+		fireText(input, '奖金');
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		await flush();
+		expect(categories(settings).find((c) => c.name === '奖金')?.kind).toBe('expense');
 	});
 
 	it.each([
@@ -77,7 +86,7 @@ describe('category rename', () => {
 		await flush();
 		const added = categories(settings).find((c) => c.name === '宠物');
 		const row = q(container, `[data-cb-cat-row="${added?.id}"]`);
-		button(row, '改名').click();
+		q(row, '[data-cb-cat-rename]').click();
 		const modal = lastModal();
 		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '猫咪');
 		button(modal.contentEl, '保存').click();
@@ -93,7 +102,7 @@ describe('category rename', () => {
 		await flush();
 		const added = categories(settings).find((c) => c.name === '宠物');
 		const row = q(container, `[data-cb-cat-row="${added?.id}"]`);
-		button(row, '改名').click();
+		q(row, '[data-cb-cat-rename]').click();
 		const modal = lastModal();
 		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '餐饮');
 		button(modal.contentEl, '保存').click();
@@ -109,7 +118,7 @@ describe('category rename', () => {
 		await flush();
 		const added = categories(settings).find((c) => c.name === '宠物');
 		const row = q(container, `[data-cb-cat-row="${added?.id}"]`);
-		button(row, '改名').click();
+		q(row, '[data-cb-cat-rename]').click();
 		const modal = lastModal();
 		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), 'X] [amount:: 999');
 		button(modal.contentEl, '保存').click();
@@ -122,14 +131,42 @@ describe('category rename', () => {
 	it('offers no rename or delete on preset rows', () => {
 		const { container } = makeTab();
 		const row = q(container, '[data-cb-cat-row="food"]');
-		expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['换图标']);
+		expect(row.querySelector('[data-cb-cat-icon]')).toBeTruthy();
+		expect(row.querySelector('[data-cb-cat-icon]')?.getAttribute('aria-label')).toBe('换图标');
+		expect(row.querySelector('[data-cb-cat-rename]')).toBeNull();
+		expect(row.querySelector('[data-cb-cat-delete]')).toBeNull();
+	});
+
+	it('migrates existing transaction lines when a custom category is renamed', async () => {
+		const { settings, vault, store, host, container } = makeTab();
+		addCategory(container, '宠物');
+		await flush();
+		await store.addTxn('默认账本', {
+			day: '2026-12-04',
+			time: '12:00',
+			category: '宠物',
+			amount: cents(-1200),
+			note: '猫粮',
+		});
+		const added = categories(settings).find((c) => c.name === '宠物');
+		const row = q(container, `[data-cb-cat-row="${added?.id}"]`);
+		q(row, '[data-cb-cat-rename]').click();
+		const modal = lastModal();
+		fireText(q<HTMLInputElement>(modal.contentEl, 'input'), '猫咪');
+		button(modal.contentEl, '保存').click();
+		await flush();
+		expect(added?.name).toBe('猫咪');
+		expect(vault.files.get('Cashbook/默认账本/2026-12.md')).toBe(
+			'## 2026-12-04\n- [time:: 12:00] [category:: 猫咪] [amount:: -12.00] 猫粮\n',
+		);
+		expect(host.saveSettings).toHaveBeenCalled();
 	});
 });
 
 describe('category icon change', () => {
 	it('changes a preset icon while keeping it a preset', async () => {
 		const { settings, container } = makeTab();
-		button(q(container, '[data-cb-cat-row="food"]'), '换图标').click();
+		q(q(container, '[data-cb-cat-row="food"]'), '[data-cb-cat-icon]').click();
 		q(lastModal().contentEl, '[data-cb-icon="coffee"]').click();
 		await flush();
 		const food = categories(settings).find((c) => c.id === 'food');
@@ -147,7 +184,7 @@ describe('category delete', () => {
 		addCategory(container, '宠物');
 		await flush();
 		const added = categories(settings).find((c) => c.name === '宠物');
-		button(q(container, `[data-cb-cat-row="${added?.id}"]`), '删除').click();
+		q(q(container, `[data-cb-cat-row="${added?.id}"]`), '[data-cb-cat-delete]').click();
 		await flush();
 		expect(categories(settings).some((c) => c.name === '宠物')).toBe(true);
 		const modal = lastModal();
@@ -162,7 +199,7 @@ describe('category delete', () => {
 		addCategory(container, '宠物');
 		await flush();
 		const added = categories(settings).find((c) => c.name === '宠物');
-		button(q(container, `[data-cb-cat-row="${added?.id}"]`), '删除').click();
+		q(q(container, `[data-cb-cat-row="${added?.id}"]`), '[data-cb-cat-delete]').click();
 		await flush();
 		button(lastModal().contentEl, '取消').click();
 		await flush();

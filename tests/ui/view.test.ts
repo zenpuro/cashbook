@@ -158,10 +158,29 @@ describe('CashbookView: stats home', () => {
 		}
 	});
 
-	it('shows an empty state for a month without records', async () => {
-		const { host } = makeHost();
+	it('shows one empty state with a way to add instead of zero cards and dead charts', async () => {
+		const { host, openAddModal } = makeHost();
 		const view = await makeView(host);
-		expect(q(view.containerEl, '.cb-empty').textContent).toBe('本月暂无记录');
+		expect(q(view.containerEl, '.cb-empty-text').textContent).toBe('本月暂无记录');
+		expect(view.containerEl.querySelector('[data-cb-total]')).toBeNull();
+		expect(view.containerEl.querySelector('.cb-compose')).toBeNull();
+		q(view.containerEl, '[data-cb-empty-add]').click();
+		expect(openAddModal).toHaveBeenCalledWith();
+	});
+
+	it('hides the compose toggle and picks the only populated kind automatically', async () => {
+		const { host, store } = makeHost();
+		await store.addTxn(LEDGER, txn({ category: '餐饮', amount: cents(-1000), note: '' }));
+		const view = await makeView(host);
+		expect(view.containerEl.querySelector('[data-cb-compose]')).toBeNull();
+		expect(q(view.containerEl, '.cb-section-title').textContent).toBe('支出构成');
+
+		const incomeHost = makeHost();
+		await incomeHost.store.addTxn(LEDGER, txn({ category: '工资', amount: cents(8000), note: '' }));
+		const incomeView = await makeView(incomeHost.host);
+		expect(incomeView.containerEl.querySelector('[data-cb-compose]')).toBeNull();
+		expect(q(incomeView.containerEl, '.cb-section-title').textContent).toBe('收入构成');
+		expect(q(incomeView.containerEl, '[data-cb-bar="工资"]')).toBeTruthy();
 	});
 });
 
@@ -179,8 +198,8 @@ describe('CashbookView: detail tab', () => {
 		expect(days.map((d) => d.getAttribute('data-cb-day'))).toEqual([DAY, otherDay].sort().reverse());
 		const todayGroup = q(view.containerEl, '[data-cb-day="' + DAY + '"]');
 		expect(todayGroup.textContent).toContain('今天');
-		expect(todayGroup.textContent).toContain('出 33.66');
-		expect(todayGroup.textContent).toContain('入 0.02');
+		expect(todayGroup.textContent).toContain('支出 33.66');
+		expect(todayGroup.textContent).toContain('收入 0.02');
 
 		const rows = [...todayGroup.querySelectorAll('[data-cb-txn]')];
 		expect(rows).toHaveLength(3);
@@ -241,7 +260,7 @@ describe('CashbookView: detail tab', () => {
 		await flush();
 		q(view.containerEl, '[data-cb-filter]').click();
 		const sheet = lastSheet();
-		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('请选择类型');
+		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('请选择分类');
 		expect([...sheet.contentEl.querySelectorAll('.cb-filter-group')].map((g) => g.textContent)).toEqual(['支出', '收入']);
 
 		const groupOf = (key: string): string => {
@@ -255,12 +274,64 @@ describe('CashbookView: detail tab', () => {
 		expect(groupOf('外快')).toBe('收入');
 
 		const all = q(sheet.contentEl, '[data-cb-filter-option=""]');
-		expect(all.textContent).toBe('全部类型');
+		expect(all.textContent).toBe('全部分类');
 		expect(all.classList.contains('is-active')).toBe(true);
 		expect(all.parentElement?.previousElementSibling).toBeNull();
-		// ids present in both kinds (transfer / other) still collapse to one chip.
+	});
+
+	it('only offers categories that occur this month', async () => {
+		const { host, store } = makeHost();
+		await seed(store);
+		const view = await makeView(host);
+		q(view.containerEl, '[data-cb-tab="detail"]').click();
+		await flush();
+		q(view.containerEl, '[data-cb-filter]').click();
+		const sheet = lastSheet();
+		expect(sheet.contentEl.querySelector('[data-cb-filter-option="food"]')).toBeTruthy();
+		expect(sheet.contentEl.querySelector('[data-cb-filter-option="shopping"]')).toBeNull();
+	});
+
+	it('collapses a category id used in both expense and income into one chip', async () => {
+		const { host, store } = makeHost();
+		await seed(store);
+		await store.addTxn(LEDGER, txn({ time: '', category: '转账', amount: cents(-100), note: '' }));
+		await store.addTxn(LEDGER, txn({ time: '', category: '转账', amount: cents(100), note: '' }));
+		const view = await makeView(host);
+		q(view.containerEl, '[data-cb-tab="detail"]').click();
+		await flush();
+		q(view.containerEl, '[data-cb-filter]').click();
+		const sheet = lastSheet();
 		expect(sheet.contentEl.querySelectorAll('[data-cb-filter-option="transfer"]')).toHaveLength(1);
-		expect(sheet.contentEl.querySelectorAll('[data-cb-filter-option="other"]')).toHaveLength(1);
+	});
+
+	it('clears a stale filter when its last row is gone', async () => {
+		const { host, store } = makeHost();
+		await seed(store);
+		const view = await makeView(host);
+		q(view.containerEl, '[data-cb-bar="餐饮"]').click();
+		await flush();
+		expect(q(view.containerEl, '[data-cb-filter]').textContent).toContain('餐饮');
+
+		const target = (await store.getMonth(LEDGER, MONTH)).find((x) => x.category === '餐饮');
+		if (!target) throw new Error('missing seed txn');
+		await store.removeTxn(LEDGER, target.loc);
+		await flush();
+		expect(q(view.containerEl, '[data-cb-filter]').textContent).toContain('全部分类');
+		expect(view.containerEl.querySelectorAll('[data-cb-txn]')).toHaveLength(2);
+	});
+});
+
+describe('CashbookView: empty detail', () => {
+	it('shows the shared empty state without a dead filter or zero summary', async () => {
+		const { host, openAddModal } = makeHost();
+		const view = await makeView(host);
+		q(view.containerEl, '[data-cb-tab="detail"]').click();
+		await flush();
+		expect(view.containerEl.querySelector('[data-cb-filter]')).toBeNull();
+		expect(view.containerEl.querySelector('[data-cb-ds]')).toBeNull();
+		expect(q(view.containerEl, '.cb-empty-text').textContent).toBe('本月暂无记录');
+		q(view.containerEl, '[data-cb-empty-add]').click();
+		expect(openAddModal).toHaveBeenCalledWith();
 	});
 });
 
@@ -352,6 +423,18 @@ describe('CashbookView: shell wiring', () => {
 		const { host } = makeHost();
 		const view = await makeView(host);
 		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('0px');
+	});
+
+	it('observes a mobile bar that mounts after the view opened', async () => {
+		Platform.isMobile = true;
+		const { host } = makeHost();
+		const view = await makeView(host);
+		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('0px');
+		const navbar = document.body.createDiv('mobile-navbar');
+		navbar.getBoundingClientRect = () => ({ top: window.innerHeight - 84, height: 52 }) as unknown as DOMRect;
+		await flush();
+		expect(view.containerEl.style.getPropertyValue('--cb-bottom-inset')).toBe('84px');
+		await view.onClose();
 	});
 
 	it('ledger switch persists settings, resets the filter and refreshes', async () => {

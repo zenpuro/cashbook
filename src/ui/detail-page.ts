@@ -22,6 +22,20 @@ export interface DetailPageOpts {
 	filter: string;
 	onFilter(key: string): void;
 	onOpenTxn(txn: LocatedTxn): void;
+	onAdd(): void;
+}
+
+/** Shared empty-month card: one explanation and one way forward. */
+export function renderEmptyState(container: HTMLElement, onAdd: () => void): void {
+	const empty = container.createDiv('cb-empty');
+	setIcon(empty.createSpan('cb-empty-orb'), 'wallet');
+	empty.createDiv({ cls: 'cb-empty-text', text: t('本月暂无记录') });
+	const add = empty.createEl('button', {
+		cls: 'cb-empty-add',
+		text: t('记一笔'),
+		attr: { 'data-cb-empty-add': '', type: 'button' },
+	});
+	add.addEventListener('click', onAdd);
 }
 
 function dayLabel(day: string): string {
@@ -33,23 +47,29 @@ function dayLabel(day: string): string {
 	return date + ' ' + marker;
 }
 
-/** One option per key so aliases (id / zh / en) of one category collapse;
- * first occurrence wins even when an id exists in both kinds (transfer, other). */
+/** Only categories that actually occur in this month are offered, in registry
+ * order first; aliases (id / zh / en) collapse to one key per kind. */
 function filterGroups(categories: Category[], txns: LocatedTxn[]): Map<Kind, Map<string, string>> {
 	const groups = new Map<Kind, Map<string, string>>();
 	const seen = new Set<string>();
-	const add = (kind: Kind, key: string): void => {
-		if (seen.has(key)) return;
+	const registryIndex = new Map(categories.map((c, i) => [c.id, i]));
+	const entries: Array<{ kind: Kind; key: string }> = [];
+	for (const x of txns) {
+		const key = categoryKey(x.category, categories);
+		const kind = kindOf(x.amount);
+		if (seen.has(key)) continue;
 		seen.add(key);
+		entries.push({ kind, key });
+	}
+	entries.sort((a, b) => (registryIndex.get(a.key) ?? Number.MAX_SAFE_INTEGER) - (registryIndex.get(b.key) ?? Number.MAX_SAFE_INTEGER));
+	for (const { kind, key } of entries) {
 		let group = groups.get(kind);
 		if (!group) {
 			group = new Map<string, string>();
 			groups.set(kind, group);
 		}
 		group.set(key, categoryDisplay(key, categories).label);
-	};
-	for (const c of categories) add(c.kind, c.id);
-	for (const x of txns) add(kindOf(x.amount), categoryKey(x.category, categories));
+	}
 	return groups;
 }
 
@@ -61,23 +81,24 @@ class CategoryFilterSheet extends SheetModal {
 		private current: string,
 		private onFilter: (key: string) => void,
 	) {
-		super(app, t('请选择类型'));
+		super(app, t('请选择分类'));
 	}
 
 	protected renderSheet(el: HTMLElement): void {
 		const wrap = el.createDiv('cb-filter-sheet');
 		const chip = (parent: HTMLElement, key: string, label: string): void => {
+			const active = key === this.current;
 			const btn = parent.createEl('button', {
-				cls: 'cb-filter-chip' + (key === this.current ? ' is-active' : ''),
+				cls: 'cb-filter-chip' + (active ? ' is-active' : ''),
 				text: label,
-				attr: { 'data-cb-filter-option': key, type: 'button' },
+				attr: { 'data-cb-filter-option': key, type: 'button', 'aria-pressed': String(active) },
 			});
 			btn.addEventListener('click', () => {
 				this.onFilter(key);
 				this.close();
 			});
 		};
-		chip(wrap.createDiv('cb-filter-grid'), '', t('全部类型'));
+		chip(wrap.createDiv('cb-filter-grid'), '', t('全部分类'));
 		const groups = filterGroups(this.categories, this.txns);
 		for (const kind of ['expense', 'income'] as const) {
 			const group = groups.get(kind);
@@ -91,6 +112,10 @@ class CategoryFilterSheet extends SheetModal {
 
 export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): void {
 	const { txns, categories, filter } = opts;
+	if (txns.length === 0) {
+		renderEmptyState(container, () => opts.onAdd());
+		return;
+	}
 	const visible = filter ? txns.filter((x) => categoryKey(x.category, categories) === filter) : txns;
 
 	const head = container.createDiv('cb-detail-head');
@@ -114,13 +139,13 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 		ds.createDiv({ cls: 'cb-ds-label', text: label });
 		ds.createDiv({ cls: 'cb-ds-value ' + cls, text: value, attr: { 'data-cb-ds': kind } });
 	};
-	sum('expense', 'cb-expense', t('总支出'), formatAmountGrouped(sums.expense));
-	sum('income', 'cb-income', t('总收入'), formatAmountGrouped(sums.income));
+	// A filtered (or single-kind) month has no information in a zero side.
+	if (sums.expense > 0) sum('expense', 'cb-expense', t('总支出'), formatAmountGrouped(sums.expense));
+	if (sums.income > 0) sum('income', 'cb-income', t('总收入'), formatAmountGrouped(sums.income));
+	if (summary.childElementCount === 0) summary.remove();
 
 	if (visible.length === 0) {
-		const empty = container.createDiv('cb-empty');
-		setIcon(empty.createSpan('cb-empty-orb'), 'wallet');
-		empty.appendText(t('本月暂无记录'));
+		renderEmptyState(container, () => opts.onAdd());
 		return;
 	}
 
@@ -129,8 +154,8 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 		const head = groupEl.createDiv('cb-day-head');
 		head.createSpan({ cls: 'cb-day-date', text: dayLabel(group.day) });
 		const totals = head.createDiv('cb-day-totals');
-		totals.createSpan({ text: t('出') + ' ' + formatAmountGrouped(group.expense) });
-		totals.createSpan({ text: t('入') + ' ' + formatAmountGrouped(group.income) });
+		if (group.expense > 0) totals.createSpan({ text: t('支出') + ' ' + formatAmountGrouped(group.expense) });
+		if (group.income > 0) totals.createSpan({ text: t('收入') + ' ' + formatAmountGrouped(group.income) });
 
 		const rows = [...group.txns].sort((a, b) =>
 			a.time === b.time ? 0 : a.time === '' ? 1 : b.time === '' ? -1 : a.time < b.time ? 1 : -1,

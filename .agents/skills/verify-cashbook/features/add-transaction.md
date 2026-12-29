@@ -7,10 +7,10 @@ The 记一笔 sheet lets a user pick expense/income, a category, a date, type an
 - `add-open` opens the sheet from the FAB with expense preselected.
 - `add-kind` toggles expense/income and swaps the category grid.
 - `add-category` selects a category cell (40px circle, 20px icon, 11px label).
-- `add-date` opens DayPickerSheet (请选择时间); future days are disabled and › is disabled at the current month.
-- `add-note` opens NoteSheet (添加备注); the trigger shows the stored note or a gray placeholder.
-- `add-keypad` builds an expression; confirm evaluates and saves.
-- `add-edit` prefills from a row and offers a two-click delete.
+- `add-date` opens DayPickerSheet (选择日期); future days are disabled and › is disabled at the current month.
+- `add-note` opens NoteSheet (添加备注); the trigger shows the stored note or a gray placeholder. Clearing an existing note is savable; an empty new note keeps confirm disabled.
+- `add-keypad` builds an expression; confirm evaluates and saves. In edit mode the first digit/dot replaces the prefilled amount; backspace/operators keep editing it.
+- `add-edit` prefills from a row (desktop selects the prefilled amount; Enter in amount/note saves on desktop) and offers a two-click delete. Deleting closes the sheet and shows a Notice with `.cb-notice-undo` 撤销 that re-adds the original line.
 
 ## How to get to it (user POV)
 
@@ -29,11 +29,12 @@ Preconditions: baseline (`up` done, view mounted). `live.mjs prove` runs open �
 - Note (mobile): `await click('[data-cb-note-open]'); await wait('[data-cb-note]');` then `set('[data-cb-note]', '午饭'); await click('[data-cb-note-confirm]');` → trigger shows the trimmed note. **Desktop: inline `[data-cb-note-input]` with `set(...)`, no sheet.**
 - Keypad (mobile): click `[data-cb-key="7"]`, `[data-cb-key="add"]`, `[data-cb-key="3"]` → `[data-cb-amount]` reads `10.00` (the big result line is the single readout). **Desktop: no keypad; `set('[data-cb-amount-input]', '…')` (non-numeric characters are stripped).**
 - Confirm: mobile `await click('[data-cb-key="confirm"]');`, desktop `await click('[data-cb-confirm]');` → sheet closes; read `<vault>/Cashbook/默认账本/YYYY-MM.md` on disk for the new `- [time:: …] [category:: …] [amount:: …]` line, seed lines byte-identical. Shot the detail/stats state after.
-- Edit: on the detail tab, `await click('[data-cb-txn]');` → prefilled sheet with `[data-cb-delete]`; delete needs two clicks, then the line is gone from disk.
+- Edit: on the detail tab, `await click('[data-cb-txn]');` → prefilled sheet with `[data-cb-delete]`; delete needs two clicks, then the line is gone from disk. The follow-up Notice exposes `.cb-notice-undo`; clicking it calls `store.addTxn` with the pre-delete transaction (line order inside the day may change) and the line reappears on disk.
 
 ## Gotchas
 
-- The date and note live in closure variables, not inputs on the sheet; assert through the trigger buttons and the saved line on disk.
+- The date and note live in closure variables, not inputs on the sheet; assert through the trigger buttons and the saved line on disk. Desktop note input has `maxlength=30`, matching the mobile NoteSheet.
+- The date sheet title is 选择日期, not 请选择时间.
 - Confirm stays **disabled** (light color) until a valid amount is entered; empty or ≤0 cannot be submitted, so assert the disabled state, not a Notice. An invalid prefill day raises 请选择日期 on confirm.
 - The real Obsidian mobile navbar floats at the bottom; the sheet and confirm key must paint above it. Only a screenshot proves this. Desktop has no navbar; the modal centers instead.
 - Each `prove` leg (mobile and desktop) appends one 餐饮 −12.50 line; exact-total assertions read the file first.

@@ -332,6 +332,37 @@ describe('ledger management', () => {
 	});
 });
 
+describe('renameCategory', () => {
+	it('updates category fields across the ledger months and leaves everything else intact', async () => {
+		const { store, vault } = makeStore();
+		await store.addTxn(LEDGER, txn({ category: '咖啡', day: '2026-12-04', amount: cents(-990), note: '拿铁' }));
+		await store.addTxn(LEDGER, txn({ category: '咖啡', day: '2026-11-04', amount: cents(-1500), note: '豆子' }));
+		await store.addTxn(LEDGER, txn({ category: '餐饮', day: '2026-12-04' }));
+		await store.addTxn('旅行', txn({ category: '咖啡', day: '2026-12-04' }));
+		const decBefore = vault.files.get(PATH) ?? '';
+		const prose = '今天 wrote [category:: 咖啡] in a note\n';
+		const decFile = vault.getAbstractFileByPath(PATH);
+		if (!(decFile instanceof TFile)) throw new Error('missing month file');
+		await vault.modify(decFile, decBefore.replace('## 2026-12-04\n', '## 2026-12-04\n' + prose));
+
+		await store.renameCategory(LEDGER, { id: 'custom-cafe', name: '咖啡', nameEn: '' }, '茶');
+
+		const dec = vault.files.get(PATH) ?? '';
+		expect(dec).toContain(prose);
+		expect(dec).toContain('[category:: 茶] [amount:: -9.90] 拿铁');
+		expect(dec).toContain('[category:: 餐饮] [amount:: -14.86] 小湘厨现炒简餐');
+		expect(vault.files.get('Cashbook/默认账本/2026-11.md')).toContain('[category:: 茶]');
+		expect(vault.files.get('Cashbook/旅行/2026-12.md')).toContain('[category:: 咖啡]');
+	});
+
+	it('matches the category id and english alias case-insensitively', async () => {
+		const { store, vault } = makeStore();
+		await store.addTxn(LEDGER, txn({ category: 'Food', day: '2026-12-04' }));
+		await store.renameCategory(LEDGER, { id: 'food', name: '餐饮', nameEn: 'Food' }, '吃饭');
+		expect(vault.files.get(PATH)).toContain('[category:: 吃饭]');
+	});
+});
+
 describe('migrateRoot', () => {
 	it('moves the root folder and keeps file contents byte-for-byte', async () => {
 		const { store, vault, settings } = makeStore();

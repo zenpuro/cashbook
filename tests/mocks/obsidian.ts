@@ -370,8 +370,21 @@ export class PluginSettingTab {
 
 export class Notice {
 	static readonly shown: Notice[] = [];
-	constructor(public message: string) {
+	containerEl: HTMLElement = createDiv('notice');
+	noticeEl: HTMLElement = createDiv('notice-message');
+	messageEl: HTMLElement;
+	hidden = false;
+	constructor(
+		public message: string,
+		public timeout?: number,
+	) {
+		this.noticeEl.textContent = message;
+		this.messageEl = this.noticeEl;
+		this.containerEl.appendChild(this.noticeEl);
 		Notice.shown.push(this);
+	}
+	hide(): void {
+		this.hidden = true;
 	}
 }
 

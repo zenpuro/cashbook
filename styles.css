@@ -752,6 +752,8 @@
 
 .cb-day-totals {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
 	gap: 10px;
 	font-size: 12px;
 	color: var(--cb-ink-3);
@@ -856,6 +858,40 @@
 .cb-empty-orb svg {
 	width: 36px;
 	height: 36px;
+}
+
+.cb-view .cb-empty-add {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	margin-top: 18px;
+	padding: 10px 24px;
+	border: none;
+	box-shadow: var(--cb-shadow);
+	border-radius: 999px;
+	background: var(--cb-accent);
+	color: var(--cb-accent-ink);
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: transform 140ms var(--cb-ease-out), background-color 180ms var(--cb-ease-out);
+}
+
+.cb-view .cb-empty-add:active {
+	transform: scale(0.95);
+}
+
+.cb-notice-undo {
+	margin-inline-start: 12px;
+	padding: 2px 10px;
+	border: 1px solid currentColor;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
 }
 
 /* Floating add button (mobile) */

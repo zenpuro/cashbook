@@ -5,9 +5,11 @@ On mobile every settings row stays on one line: info left, compact controls righ
 ## Sub-features
 
 - `settings-oneline` rows keep info and control on one midline (center delta ≤ 1px) under `.is-mobile`.
-- `ledger-rename` moves the vault folder and migrates `ledgers`, `categories` and `activeLedger`.
+- `ledger-add` creates the ledger with preset categories and switches `activeLedger` to it; Enter in the name input submits; the categories section follows the active ledger.
+- `ledger-rename` moves the vault folder and migrates `ledgers`, `categories` and `activeLedger`; RenameModal autofocuses/selects the name and Enter saves.
 - `ledger-rename-reject` keeps the RenameModal open on empty, separator, duplicate or vault-conflict names.
 - `ledger-rename-noop` closes without persisting when the name is unchanged.
+- `settings-drafts` full tab redraws preserve scroll position and in-progress root/ledger/category drafts.
 
 ## How to get to it (user POV)
 
@@ -29,3 +31,5 @@ Preconditions: baseline. Settings opens as a real Obsidian settings modal over t
 - `set()` exists because assigning `.value` alone does not update the draft — the host listens for the `input` event, and 保存 submits the old name without it (a noop).
 - renameLedger validates like createLedger and noops on the same name; a vault-folder conflict throws and the UI shows 重命名账本失败.
 - The rename is proven by the folder on disk, not the row label alone.
+- Adding a ledger makes it active and re-renders the settings tab; assert both `data.json` and the 活跃 badge moving to the new row.
+- Settings redraws (kind switch, icon pick, add/rename) keep scrollTop and typed drafts; switching kind while a new ledger name is typed must not clear that input.

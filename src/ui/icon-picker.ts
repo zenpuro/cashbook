@@ -15,7 +15,10 @@ export class IconPickerModal extends SheetModal {
 	protected renderSheet(el: HTMLElement): void {
 		const grid = el.createDiv('cb-icon-grid');
 		for (const icon of ICONS) {
-			const cell = grid.createEl('button', { cls: 'clickable-icon cb-icon-cell' });
+			const cell = grid.createEl('button', {
+				cls: 'clickable-icon cb-icon-cell',
+				attr: { type: 'button', title: icon, 'aria-label': icon },
+			});
 			cell.setAttribute('data-cb-icon', icon);
 			if (icon === this.current) cell.addClass('mod-cta');
 			setIcon(cell, icon);

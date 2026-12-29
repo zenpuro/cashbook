@@ -19,13 +19,21 @@ import { SheetModal } from './sheet';
 /** Ledger lifecycle lives on CashbookStore, not on the DataStore interface;
  * derive the extra surface from the concrete class instead of restating it. */
 type LedgerStore = DataStore &
-	Pick<CashbookStore, 'ensureLedger' | 'createLedger' | 'renameLedger' | 'deleteLedger' | 'migrateRoot'>;
+	Pick<
+		CashbookStore,
+		'ensureLedger' | 'createLedger' | 'renameLedger' | 'deleteLedger' | 'migrateRoot' | 'renameCategory'
+	>;
 
 function hasLedgerOps(store: DataStore): store is LedgerStore {
 	const ops = store as unknown as Record<string, unknown>;
-	return ['ensureLedger', 'createLedger', 'renameLedger', 'deleteLedger', 'migrateRoot'].every(
-		(key) => typeof ops[key] === 'function',
-	);
+	return [
+		'ensureLedger',
+		'createLedger',
+		'renameLedger',
+		'deleteLedger',
+		'migrateRoot',
+		'renameCategory',
+	].every((key) => typeof ops[key] === 'function');
 }
 
 /** zh shows name; en shows nameEn when present (custom categories have none). */
@@ -47,6 +55,8 @@ export class CashbookSettingTab extends PluginSettingTab {
 	private categoryKind: Kind = 'expense';
 	private draftName = '';
 	private draftIcon = 'tag';
+	private rootDraft: string | null = null;
+	private ledgerDraft = '';
 	private entered = false;
 
 	constructor(
@@ -62,6 +72,13 @@ export class CashbookSettingTab extends PluginSettingTab {
 
 	display(): void {
 		const { containerEl } = this;
+		// Full redraws (kind switch, add/rename) must not throw away the user's
+		// scroll position or an in-progress draft in another row.
+		const scrolled: Array<{ el: HTMLElement; top: number }> = [];
+		// Obsidian's settings tab root is itself .vertical-tab-content (the scroller).
+		for (let el: HTMLElement | null = this.containerEl; el; el = el.parentElement) {
+			if (el.scrollTop !== 0) scrolled.push({ el, top: el.scrollTop });
+		}
 		containerEl.empty();
 		containerEl.addClass('cb-settings');
 		const { settings } = this.host;
@@ -76,6 +93,7 @@ export class CashbookSettingTab extends PluginSettingTab {
 			containerEl.addClass('is-entering');
 			window.setTimeout(() => containerEl.removeClass('is-entering'), 520);
 		}
+		for (const { el, top } of scrolled) el.scrollTop = top;
 	}
 
 	private section(parent: HTMLElement, name: string): HTMLElement {
@@ -108,36 +126,43 @@ export class CashbookSettingTab extends PluginSettingTab {
 				});
 		});
 
-		let rootDraft = settings.rootDir;
+		const applyRoot = async (): Promise<void> => {
+			const target = normalizePath((this.rootDraft ?? settings.rootDir).trim());
+			if (!target || target === '/') {
+				new Notice(t('目录不能为空'));
+				return;
+			}
+			try {
+				await this.store.migrateRoot(target);
+			} catch (err) {
+				new Notice(t('数据目录迁移失败') + ': ' + errorMessage(err));
+				return;
+			}
+			settings.rootDir = target;
+			this.rootDraft = target;
+			await this.host.saveSettings();
+			this.host.refreshAll();
+			new Notice(t('数据目录已迁移'));
+		};
 		const root = new Setting(el).setName(t('数据根目录'));
 		root.addText((text) => {
 			text.inputEl.setAttribute('data-cb-root', '');
+			text.inputEl.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					void applyRoot();
+				}
+			});
 			text
 				.setPlaceholder(DEFAULT_ROOT)
-				.setValue(settings.rootDir)
+				.setValue(this.rootDraft ?? settings.rootDir)
 				.onChange((value) => {
-					rootDraft = value;
+					this.rootDraft = value;
 				});
 		});
 		root.addButton((button) => {
 			button.buttonEl.setAttribute('data-cb-root-apply', '');
-			button.setButtonText(t('应用')).onClick(async () => {
-				const target = normalizePath(rootDraft.trim());
-				if (!target || target === '/') {
-					new Notice(t('目录不能为空'));
-					return;
-				}
-				try {
-					await this.store.migrateRoot(target);
-				} catch (err) {
-					new Notice(t('数据目录迁移失败') + ': ' + errorMessage(err));
-					return;
-				}
-				settings.rootDir = target;
-				await this.host.saveSettings();
-				this.host.refreshAll();
-				new Notice(t('数据目录已迁移'));
-			});
+			button.setButtonText(t('应用')).onClick(applyRoot);
 		});
 	}
 
@@ -223,41 +248,48 @@ export class CashbookSettingTab extends PluginSettingTab {
 			});
 		}
 
-		let nameDraft = '';
+		const addLedger = async (): Promise<void> => {
+			const name = this.ledgerDraft.trim();
+			if (!name) {
+				new Notice(t('账本名称不能为空'));
+				return;
+			}
+			if (/[\\/]/.test(name) || name === '.' || name === '..') {
+				new Notice(t('账本名称不能包含路径分隔符'));
+				return;
+			}
+			if (settings.ledgers.includes(name)) {
+				new Notice(t('账本名称已存在'));
+				return;
+			}
+			try {
+				const id = await this.store.createLedger(name);
+				settings.ledgers.push(id);
+				settings.categories[id] = presetCategories();
+				// The categories section edits the active ledger; new ledger becomes
+				// active so the next thing the user does lands in the right place.
+				settings.activeLedger = id;
+				this.ledgerDraft = '';
+				await this.persist();
+			} catch (err) {
+				new Notice(t('创建账本失败') + ': ' + errorMessage(err));
+			}
+		};
 		const add = new Setting(el);
-		add.addText((text) =>
-			text.setPlaceholder(t('新账本名称')).onChange((value) => {
-				nameDraft = value;
-			}),
-		);
+		add.addText((text) => {
+			text.inputEl.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					void addLedger();
+				}
+			});
+			text.setPlaceholder(t('新账本名称')).setValue(this.ledgerDraft).onChange((value) => {
+				this.ledgerDraft = value;
+			});
+		});
 		add.addButton((button) => {
 			button.buttonEl.setAttribute('data-cb-ledger-add', '');
-			button
-				.setButtonText(t('新增账本'))
-				.setCta()
-				.onClick(async () => {
-					const name = nameDraft.trim();
-					if (!name) {
-						new Notice(t('账本名称不能为空'));
-						return;
-					}
-					if (/[\\/]/.test(name) || name === '.' || name === '..') {
-						new Notice(t('账本名称不能包含路径分隔符'));
-						return;
-					}
-					if (settings.ledgers.includes(name)) {
-						new Notice(t('账本名称已存在'));
-						return;
-					}
-					try {
-						const id = await this.store.createLedger(name);
-						settings.ledgers.push(id);
-						settings.categories[id] = presetCategories();
-						await this.persist();
-					} catch (err) {
-						new Notice(t('创建账本失败') + ': ' + errorMessage(err));
-					}
-				});
+			button.setButtonText(t('添加账本')).setCta().onClick(addLedger);
 		});
 	}
 
@@ -300,6 +332,8 @@ export class CashbookSettingTab extends PluginSettingTab {
 				text: kind === 'expense' ? t('支出') : t('收入'),
 			});
 			btn.setAttribute('data-cb-cat-kind', kind);
+			btn.setAttribute('type', 'button');
+			btn.setAttribute('aria-pressed', String(kind === this.categoryKind));
 			if (kind === this.categoryKind) btn.addClass('is-active');
 			btn.addEventListener('click', () => {
 				this.categoryKind = kind;
@@ -311,16 +345,49 @@ export class CashbookSettingTab extends PluginSettingTab {
 			this.renderCategoryRow(el, category, categories);
 		}
 
+		const addCategory = async (): Promise<void> => {
+			const name = this.draftName.trim();
+			if (!name) {
+				new Notice(t('分类名称不能为空'));
+				return;
+			}
+			if (hasBrackets(name)) {
+				new Notice(t('分类名称不能包含 [ 或 ]'));
+				return;
+			}
+			if (resolveCategory(name, categories)) {
+				new Notice(t('分类名称已存在'));
+				return;
+			}
+			categories.push({
+				id: 'custom-' + Date.now(),
+				kind: this.categoryKind,
+				icon: this.draftIcon,
+				name,
+				nameEn: '',
+				preset: false,
+			});
+			this.draftName = '';
+			this.draftIcon = 'tag';
+			await this.persist();
+		};
 		const add = new Setting(el);
-		add.addText((text) =>
+		add.addText((text) => {
+			text.inputEl.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					void addCategory();
+				}
+			});
 			text
 				.setPlaceholder(t('新分类名称'))
 				.setValue(this.draftName)
 				.onChange((value) => {
 					this.draftName = value;
-				}),
-		);
+				});
+		});
 		add.addButton((button) => {
+			button.buttonEl.setAttribute('data-cb-cat-new-icon', '');
 			button.setIcon(this.draftIcon).setTooltip(t('选择图标')).onClick(() => {
 				new IconPickerModal(
 					this.app,
@@ -334,39 +401,12 @@ export class CashbookSettingTab extends PluginSettingTab {
 		});
 		add.addButton((button) => {
 			button.buttonEl.setAttribute('data-cb-category-add', '');
-			button
-				.setButtonText(t('添加分类'))
-				.setCta()
-				.onClick(async () => {
-					const name = this.draftName.trim();
-					if (!name) {
-						new Notice(t('分类名称不能为空'));
-						return;
-					}
-					if (hasBrackets(name)) {
-						new Notice(t('分类名称不能包含 [ 或 ]'));
-						return;
-					}
-					if (resolveCategory(name, categories)) {
-						new Notice(t('分类名称已存在'));
-						return;
-					}
-					categories.push({
-						id: 'custom-' + Date.now(),
-						kind: this.categoryKind,
-						icon: this.draftIcon,
-						name,
-						nameEn: '',
-						preset: false,
-					});
-					this.draftName = '';
-					this.draftIcon = 'tag';
-					await this.persist();
-				});
+			button.setButtonText(t('添加分类')).setCta().onClick(addCategory);
 		});
 	}
 
 	private renderCategoryRow(el: HTMLElement, category: Category, categories: Category[]): void {
+		const { settings } = this.host;
 		const row = new Setting(el).setName(categoryName(category));
 		row.settingEl.setAttribute('data-cb-cat-row', category.id);
 		const iconEl = createSpan();
@@ -374,14 +414,14 @@ export class CashbookSettingTab extends PluginSettingTab {
 		iconEl.setAttribute('data-cb-icon', category.icon);
 		iconEl.addClass('cb-cicon');
 		iconEl.style.setProperty('--c', categoryColor(category.id, categories));
-		iconEl.setCssStyles({ marginInlineEnd: '0.5em', verticalAlign: 'middle' });
 		row.nameEl.prepend(iconEl);
 
 		if (!category.preset) {
 			row.addButton((button) => {
 				button.buttonEl.setAttribute('data-cb-cat-rename', '');
-				button.setButtonText(t('改名')).onClick(() => {
-					new RenameModal(this.app, t('重命名分类'), category.name, (name) => {
+				button.buttonEl.addClass('cb-icon-btn');
+				button.setIcon('pencil').setTooltip(t('改名')).onClick(() => {
+					new RenameModal(this.app, t('重命名分类'), category.name, async (name) => {
 						if (!name) {
 							new Notice(t('分类名称不能为空'));
 							return false;
@@ -395,8 +435,15 @@ export class CashbookSettingTab extends PluginSettingTab {
 							new Notice(t('分类名称已存在'));
 							return false;
 						}
+						if (name === category.name) return true;
+						try {
+							await this.store.renameCategory(settings.activeLedger, category, name);
+						} catch (err) {
+							new Notice(t('重命名分类失败') + ': ' + errorMessage(err));
+							return false;
+						}
 						category.name = name;
-						void this.persist();
+						await this.persist();
 						return true;
 					}).open();
 				});
@@ -404,7 +451,8 @@ export class CashbookSettingTab extends PluginSettingTab {
 		}
 		row.addButton((button) => {
 			button.buttonEl.setAttribute('data-cb-cat-icon', '');
-			button.setButtonText(t('换图标')).onClick(() => {
+			button.buttonEl.addClass('cb-icon-btn');
+			button.setIcon('image').setTooltip(t('换图标')).onClick(() => {
 				new IconPickerModal(
 					this.app,
 					(icon) => {
@@ -418,7 +466,8 @@ export class CashbookSettingTab extends PluginSettingTab {
 		if (!category.preset) {
 			row.addButton((button) => {
 				button.buttonEl.setAttribute('data-cb-cat-delete', '');
-				button.setButtonText(t('删除')).onClick(() => {
+				button.buttonEl.addClass('cb-icon-btn', 'cb-icon-danger');
+				button.setIcon('trash-2').setTooltip(t('删除')).onClick(() => {
 					new ConfirmModal(
 						this.app,
 						t('删除分类'),
@@ -472,6 +521,7 @@ class ConfirmModal extends SheetModal {
 /** Returns true when the name was accepted; the modal stays open on rejection. */
 class RenameModal extends SheetModal {
 	private draft: string;
+	private submitting = false;
 
 	constructor(
 		app: App,
@@ -484,22 +534,38 @@ class RenameModal extends SheetModal {
 	}
 
 	protected renderSheet(el: HTMLElement): void {
+		const submit = (): void => {
+			if (this.submitting) return;
+			this.submitting = true;
+			void (async () => {
+				try {
+					if (await this.onSubmit(this.draft.trim())) this.close();
+				} finally {
+					this.submitting = false;
+				}
+			})();
+		};
 		const setting = new Setting(el);
-		setting.addText((text) =>
+		let inputEl: HTMLInputElement | null = null;
+		setting.addText((text) => {
+			inputEl = text.inputEl;
 			text.setValue(this.draft).onChange((value) => {
 				this.draft = value;
-			}),
-		);
+			});
+		});
+		if (inputEl) {
+			(inputEl as HTMLInputElement).addEventListener('keydown', (e: KeyboardEvent) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					submit();
+				}
+			});
+			window.setTimeout(() => {
+				(inputEl as HTMLInputElement).focus();
+				(inputEl as HTMLInputElement).select();
+			}, 0);
+		}
 		setting.addButton((button) => button.setButtonText(t('取消')).onClick(() => this.close()));
-		setting.addButton((button) =>
-			button
-				.setButtonText(t('保存'))
-				.setCta()
-				.onClick(() => {
-					void (async () => {
-						if (await this.onSubmit(this.draft.trim())) this.close();
-					})();
-				}),
-		);
+		setting.addButton((button) => button.setButtonText(t('保存')).setCta().onClick(submit));
 	}
 }

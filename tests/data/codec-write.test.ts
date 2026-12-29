@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { insertTxnLine, parseMonth, removeTxnLine, replaceTxnLine, serializeTxnLine } from '../../src/data/codec';
+import {
+	insertTxnLine,
+	parseMonth,
+	removeTxnLine,
+	replaceCategoryName,
+	replaceTxnLine,
+	serializeTxnLine,
+} from '../../src/data/codec';
 import { cents } from '../../src/model';
 import { txn } from './helpers';
 
@@ -203,6 +210,35 @@ describe('surgical writes on a hand-edited file', () => {
 
 	it('remove takes only the txn line; the annotated heading survives', () => {
 		expect(removeTxnLine(TEXT, MONTH, 0)).toBe(TEXT.replace(A + '\n', ''));
+	});
+});
+
+describe('replaceCategoryName', () => {
+	it('rewrites only the effective category field of matching txn lines', () => {
+		const text =
+			'---\ntitle: x\n---\n\n## 2026-12-04\n' +
+			'- [time:: 12:01] [category:: 咖啡] [amount:: -9.9] 拿铁\n' +
+			'普通散文 [category:: 咖啡] 不动\n' +
+			'- [category:: 咖啡] [amount:: -1] 假字段 [category:: 咖啡]\n' +
+			'- [category:: 餐饮] [amount:: -14.86] 午餐\n';
+		const next = replaceCategoryName(text, MONTH, ['咖啡'], '茶');
+		expect(next).toContain('- [time:: 12:01] [category:: 茶] [amount:: -9.9] 拿铁');
+		expect(next).toContain('普通散文 [category:: 咖啡] 不动');
+		expect(next).toContain('- [category:: 茶] [amount:: -1] 假字段 [category:: 咖啡]');
+		expect(next).toContain('- [category:: 餐饮] [amount:: -14.86] 午餐');
+		expect(next.replace(/\[category:: 茶\]/g, '[category:: 咖啡]')).toBe(text);
+	});
+
+	it('matches aliases case-insensitively and keeps CRLF', () => {
+		const text = '## 2026-12-04\r\n- [category:: Coffee] [amount:: -9] x\r\n';
+		expect(replaceCategoryName(text, MONTH, ['coffee'], '茶')).toBe(
+			'## 2026-12-04\r\n- [category:: 茶] [amount:: -9] x\r\n',
+		);
+	});
+
+	it('leaves fenced and task lines untouched', () => {
+		const text = '## 2026-12-04\n```\n- [category:: 咖啡] [amount:: -1]\n```\n- [ ] [category:: 咖啡] [amount:: -1]\n';
+		expect(replaceCategoryName(text, MONTH, ['咖啡'], '茶')).toBe(text);
 	});
 });
 

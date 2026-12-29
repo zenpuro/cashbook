@@ -3,7 +3,7 @@ import { formatAmountGrouped, formatSignedGrouped } from '../data/amount';
 import { byCategory, summarize } from '../data/stats';
 import { t } from '../i18n';
 import type { Category, Kind, LocatedTxn } from '../model';
-import { categoryDisplay } from './detail-page';
+import { categoryDisplay, renderEmptyState } from './detail-page';
 import { animate, EASE_OUT, motionOK } from './motion';
 import { categoryColor } from './palette';
 
@@ -13,6 +13,7 @@ export interface StatsPageOpts {
 	compose: Kind;
 	onCompose(kind: Kind): void;
 	onPickCategory(key: string): void;
+	onAdd(): void;
 	/** Previous donut/bar state so a re-render morphs instead of snapping. */
 	animateFrom?: { arcs?: Map<string, ArcState>; bars?: Map<string, string> };
 }
@@ -180,30 +181,43 @@ function donut(
 }
 
 export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): void {
+	if (opts.txns.length === 0) {
+		renderEmptyState(container, () => opts.onAdd());
+		return;
+	}
 	const sums = summarize(opts.txns);
 	const cards = container.createDiv('cb-cards');
 	card(cards, 'income', t('收入'), formatAmountGrouped(sums.income), 'cb-income');
 	card(cards, 'expense', t('支出'), formatAmountGrouped(sums.expense), 'cb-expense');
 	card(cards, 'balance', t('结余'), formatSignedGrouped(sums.balance), sums.balance < 0 ? 'cb-expense' : 'cb-income');
 
+	const expenseParts = byCategory(opts.txns, 'expense', opts.categories);
+	const incomeParts = byCategory(opts.txns, 'income', opts.categories);
+	const hasExpense = expenseParts.length > 0;
+	const hasIncome = incomeParts.length > 0;
+	// The system picks the populated side instead of showing a dead empty chart;
+	// the toggle only exists when both sides are worth switching between.
+	const compose: Kind = hasExpense && hasIncome ? opts.compose : hasExpense ? 'expense' : 'income';
 	const composeGrid = container.createDiv('cb-compose-grid');
 	const chartPanel = composeGrid.createDiv('cb-panel');
 	const composeHead = chartPanel.createDiv('cb-compose-head');
 	composeHead.createDiv({
 		cls: 'cb-section-title',
-		text: opts.compose === 'expense' ? t('支出构成') : t('收入构成'),
+		text: compose === 'expense' ? t('支出构成') : t('收入构成'),
 	});
-	const toggle = composeHead.createDiv('cb-compose');
-	for (const kind of ['expense', 'income'] as const) {
-		const btn = toggle.createEl('button', {
-			cls: 'cb-compose-btn' + (opts.compose === kind ? ' is-active' : ''),
-			text: kind === 'expense' ? t('支出') : t('收入'),
-			attr: { 'data-cb-compose': kind, type: 'button' },
-		});
-		btn.addEventListener('click', () => opts.onCompose(kind));
+	if (hasExpense && hasIncome) {
+		const toggle = composeHead.createDiv('cb-compose');
+		for (const kind of ['expense', 'income'] as const) {
+			const btn = toggle.createEl('button', {
+				cls: 'cb-compose-btn' + (compose === kind ? ' is-active' : ''),
+				text: kind === 'expense' ? t('支出') : t('收入'),
+				attr: { 'data-cb-compose': kind, type: 'button', 'aria-pressed': String(compose === kind) },
+			});
+			btn.addEventListener('click', () => opts.onCompose(kind));
+		}
 	}
 
-	const parts = byCategory(opts.txns, opts.compose, opts.categories);
+	const parts = compose === 'expense' ? expenseParts : incomeParts;
 	const total = parts.reduce((s, p) => s + p.total, 0);
 	chartPanel.appendChild(donut(parts, total, opts.categories, opts.animateFrom?.arcs));
 

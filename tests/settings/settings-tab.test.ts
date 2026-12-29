@@ -84,7 +84,7 @@ describe('data root migration', () => {
 });
 
 describe('ledger management', () => {
-	it('adds a ledger with preset categories and keeps the active one', async () => {
+	it('adds a ledger with preset categories and makes it active', async () => {
 		const { settings, host, container } = makeTab();
 		const input = q<HTMLInputElement>(container, '[data-cb-section="ledgers"] input');
 		fireText(input, '旅行');
@@ -92,8 +92,18 @@ describe('ledger management', () => {
 		await flush();
 		expect(settings.ledgers).toEqual(['默认账本', '旅行']);
 		expect(settings.categories['旅行']).toEqual(presetCategories());
-		expect(settings.activeLedger).toBe('默认账本');
+		expect(settings.activeLedger).toBe('旅行');
 		expect(host.saveSettings).toHaveBeenCalled();
+	});
+
+	it('submits a new ledger on Enter', async () => {
+		const { settings, container } = makeTab();
+		const input = q<HTMLInputElement>(container, '[data-cb-section="ledgers"] input');
+		fireText(input, '出差');
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		await flush();
+		expect(settings.ledgers).toEqual(['默认账本', '出差']);
+		expect(settings.activeLedger).toBe('出差');
 	});
 
 	it.each([
@@ -193,6 +203,18 @@ describe('ledger rename', () => {
 		expect(modal.contentEl.childElementCount).toBe(0);
 	});
 
+	it('saves a rename on Enter', async () => {
+		const { settings, container } = makeTab();
+		q(container, '[data-cb-ledger-row="默认账本"] [data-cb-ledger-rename]').click();
+		const modal = lastModal();
+		const input = q<HTMLInputElement>(modal.contentEl, 'input');
+		fireText(input, '家用');
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		await flush();
+		expect(settings.ledgers).toEqual(['家用']);
+		expect(modal.contentEl.childElementCount).toBe(0);
+	});
+
 	it('keeps the active ledger when a non-active one is renamed', async () => {
 		const { settings, container } = makeTab({
 			ledgers: ['默认账本', '旅行'],
@@ -283,6 +305,46 @@ describe('colors', () => {
 		expect(settings.incomeColor).toBe('#654321');
 		expect(host.saveSettings).toHaveBeenCalledTimes(2);
 		expect(host.refreshAll).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('redraw continuity', () => {
+	it('keeps scroll position and in-progress drafts across a display() rebuild', () => {
+		const { tab, container } = makeTab();
+		const scroller = document.body.createDiv('vertical-tab-content');
+		scroller.appendChild(container);
+		let scroll = 180;
+		Object.defineProperty(scroller, 'scrollTop', {
+			configurable: true,
+			get: () => scroll,
+			set: (value: number) => {
+				scroll = value;
+			},
+		});
+		const empty = container.empty.bind(container);
+		container.empty = () => {
+			scroll = 0;
+			empty();
+		};
+		Object.defineProperty(container, 'scrollTop', {
+			configurable: true,
+			get: () => scroll,
+			set: (value: number) => {
+				scroll = value;
+			},
+		});
+
+		const rootInput = q<HTMLInputElement>(container, '[data-cb-root]');
+		const ledgerInput = q<HTMLInputElement>(container, '[data-cb-section="ledgers"] input');
+		fireText(rootInput, 'NewRoot');
+		fireText(ledgerInput, '旅行');
+		q(container, '[data-cb-cat-kind="income"]').click();
+
+		expect(scroll).toBe(180);
+		expect(q<HTMLInputElement>(container, '[data-cb-root]').value).toBe('NewRoot');
+		expect(q<HTMLInputElement>(container, '[data-cb-section="ledgers"] input').value).toBe('旅行');
+		scroller.remove();
+		tab.display();
 	});
 });
 

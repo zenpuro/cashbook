@@ -237,6 +237,24 @@ describe('AddModal: edit mode', () => {
 		expect(modal.contentEl.childNodes).toHaveLength(0);
 	});
 
+	it('offers an undo notice after deleting and restores the line on click', async () => {
+		const { host, app } = makeHost();
+		const txn = await seededTxn(host);
+		const modal = openModal(host, { ...txn });
+		const del = q(modal.modalEl, '[data-cb-delete]');
+		del.click();
+		del.click();
+		await flush();
+		expect(app.vault.files.get(PATH)).toBe('');
+		const notice = Notice.shown.at(-1);
+		expect(notice?.message).toBe('已删除');
+		const undo = q(notice!.noticeEl, '.cb-notice-undo') as HTMLButtonElement;
+		expect(undo.textContent).toBe('撤销');
+		undo.click();
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('[category:: 餐饮] [amount:: -14.86] 午餐');
+	});
+
 	it('any other interaction disarms the delete confirm', () => {
 		const { host } = makeHost();
 		const modal = openModal(host, { amount: cents(-1486), loc: { file: PATH, day: DAY, index: 0 } });
@@ -254,6 +272,21 @@ describe('AddModal: edit mode', () => {
 		const cell = q(modal.modalEl, '[data-cb-category="咖啡"]');
 		expect(cell.classList.contains('is-active')).toBe(true);
 		expect(q(cell, '.cb-cell-icon').getAttribute('data-icon')).toBe('tag');
+	});
+
+	it('first digit replaces the prefilled amount in edit mode', () => {
+		const { host } = makeHost();
+		const modal = openModal(host, { amount: cents(-1486), category: '餐饮' });
+		expect(amountText(modal)).toBe('14.86');
+		press(modal, '2', '0');
+		expect(amountText(modal)).toBe('20.00');
+	});
+
+	it('backspace still edits the prefilled amount instead of starting over', () => {
+		const { host } = makeHost();
+		const modal = openModal(host, { amount: cents(-1486), category: '餐饮' });
+		press(modal, 'back');
+		expect(amountText(modal)).toBe('14.80');
 	});
 });
 
@@ -279,6 +312,7 @@ describe('AddModal: desktop entry', () => {
 		const modal = openModal(host);
 		expect(q(modal.modalEl, '[data-cb-amount-input]').getAttribute('inputmode')).toBe('decimal');
 		expect(q(modal.modalEl, '[data-cb-note-input]')).toBeTruthy();
+		expect(q(modal.modalEl, '[data-cb-note-input]').getAttribute('maxlength')).toBe('30');
 		expect(q(modal.modalEl, '[data-cb-confirm]').textContent).toBe('确定');
 		expect(modal.modalEl.querySelector('[data-cb-key]')).toBeNull();
 		expect(modal.modalEl.querySelector('[data-cb-note-open]')).toBeNull();
@@ -374,6 +408,39 @@ describe('AddModal: desktop entry', () => {
 		expect(text).not.toContain('-14.86');
 	});
 
+	it('selects the prefilled amount on open so typing replaces it', async () => {
+		const { host } = makeHost();
+		const txn = await seededTxn(host);
+		const modal = openModal(host, { ...txn });
+		await flush();
+		const input = q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement;
+		expect(document.activeElement).toBe(input);
+		expect(input.selectionStart).toBe(0);
+		expect(input.selectionEnd).toBe(5);
+	});
+
+	it('saves on Enter from the amount or note input', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		const input = q(modal.modalEl, '[data-cb-amount-input]') as HTMLInputElement;
+		typeAmount(modal, '12.5');
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('[amount:: -12.50]');
+		expect(modal.contentEl.childNodes).toHaveLength(0);
+	});
+
+	it('saves with Enter from the inline note input', async () => {
+		const { host, app } = makeHost();
+		const modal = openModal(host);
+		typeAmount(modal, '8');
+		const note = q(modal.modalEl, '[data-cb-note-input]') as HTMLInputElement;
+		typeNote(modal, '早餐');
+		note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		await flush();
+		expect(app.vault.files.get(PATH)).toContain('[amount:: -8.00] 早餐');
+	});
+
 	it('income toggle saves a positive amount through the same confirm', async () => {
 		const { host, app } = makeHost();
 		const modal = openModal(host);
@@ -416,7 +483,7 @@ describe('AddModal: date sheet', () => {
 		const modal = openModal(host);
 		q(modal.modalEl, '[data-cb-date]').click();
 		const sheet = lastSheet();
-		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('请选择时间');
+		expect(q(sheet.contentEl, '.cb-sheet-title').textContent).toBe('选择日期');
 		expect(q(sheet.contentEl, '.cb-cal-day.is-active').getAttribute('data-cb-day-cell')).toBe(DAY);
 		expect(q(sheet.contentEl, '[data-cb-day-cell="' + DAY + '"]').hasAttribute('disabled')).toBe(false);
 	});
@@ -475,6 +542,21 @@ describe('AddModal: note sheet', () => {
 		q(modal.modalEl, '[data-cb-key="confirm"]').click();
 		await flush();
 		expect(app.vault.files.get(PATH)).toContain('] 午饭');
+	});
+
+	it('allows clearing an existing note and disables an empty new note', () => {
+		const { host } = makeHost();
+		const modal = openModal(host, { amount: cents(-500), category: '餐饮', note: '旧备注' });
+		q(modal.modalEl, '[data-cb-note-open]').click();
+		const sheet = lastSheet();
+		const input = q(sheet.contentEl, '[data-cb-note]') as HTMLInputElement;
+		const confirm = q(sheet.contentEl, '[data-cb-note-confirm]') as HTMLButtonElement;
+		expect(input.value).toBe('旧备注');
+		input.value = '';
+		input.dispatchEvent(new Event('input'));
+		expect(confirm.disabled).toBe(false);
+		confirm.click();
+		expect(q(modal.modalEl, '[data-cb-note-open]').textContent).toBe('添加备注');
 	});
 
 	it('Enter submits the note sheet and reopening prefills the stored note', () => {

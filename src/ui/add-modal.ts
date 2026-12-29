@@ -53,6 +53,23 @@ export function pressKey(expr: string, key: string): string {
 
 const openModals = new Set<AddModal>();
 
+/** Undo toast: Obsidian's Notice element is public, so a second chance costs one button. */
+function showUndoNotice(message: string, undoLabel: string, onUndo: () => void): void {
+	const notice = new Notice(message, 6000);
+	const host = (notice as unknown as { noticeEl?: HTMLElement }).noticeEl;
+	if (!host) return;
+	const btn = host.createEl('button', {
+		cls: 'cb-notice-undo',
+		text: undoLabel,
+		attr: { type: 'button' },
+	});
+	btn.addEventListener('click', (event) => {
+		event.stopPropagation();
+		onUndo();
+		notice.hide();
+	});
+}
+
 export class AddModal extends SheetModal {
 	private refreshGrid: ((animateSwitch?: boolean) => void) | null = null;
 	private syncText: (() => void) | null = null;
@@ -82,10 +99,19 @@ export class AddModal extends SheetModal {
 		const loc = this.prefill?.loc;
 		let deleteArmed = false;
 		let saving = false;
+		let submitFn: (() => void) | null = null;
 
 		const kindCategories = (): Category[] =>
 			(this.host.settings.categories[this.host.settings.activeLedger] ?? []).filter((c) => c.kind === kind);
 		if (!category) category = kindCategories()[0]?.name ?? '';
+		// Captured before any edit so undo restores the original line, not unsaved edits.
+		const originalTxn: Txn = {
+			day,
+			time,
+			category,
+			amount: this.prefill?.amount ?? cents(0),
+			note,
+		};
 
 		modalEl.addClass('cb-modal');
 		modalEl.setAttribute('data-cb-modal', 'add');
@@ -106,7 +132,7 @@ export class AddModal extends SheetModal {
 			const btn = kindRow.createEl('button', {
 				cls: 'cb-kind-btn',
 				text: k === 'expense' ? t('支出') : t('收入'),
-				attr: { 'data-cb-kind': k, type: 'button' },
+				attr: { 'data-cb-kind': k, type: 'button', 'aria-pressed': String(kind === k) },
 			});
 			btn.addEventListener('click', () => {
 				if (kind === k) return;
@@ -174,8 +200,18 @@ export class AddModal extends SheetModal {
 				refreshAmount();
 				disarm();
 			});
+			input.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					submitFn?.();
+				}
+			});
 			// Obsidian moves focus to the modal after onOpen; focus once it settles.
-			window.setTimeout(() => input.focus(), 0);
+			// Selecting the prefilled amount lets the first keystroke replace it.
+			window.setTimeout(() => {
+				input.focus();
+				input.select();
+			}, 0);
 		}
 
 		const gridEl = contentEl.createDiv('cb-grid');
@@ -191,7 +227,7 @@ export class AddModal extends SheetModal {
 			shown.forEach((c, i) => {
 				const cell = gridEl.createEl('button', {
 					cls: 'cb-cell' + (c.name === category ? ' is-active' : ''),
-					attr: { 'data-cb-category': c.label, type: 'button' },
+					attr: { 'data-cb-category': c.label, type: 'button', 'aria-pressed': String(c.name === category) },
 				});
 				cell.style.setProperty('--c', categoryColor(c.name, cats));
 				cell.style.setProperty('--i', String(Math.min(i, 8)));
@@ -202,7 +238,10 @@ export class AddModal extends SheetModal {
 					if (category === c.name) return;
 					category = c.name;
 					// Swap selection in place so the ring/background transitions instead of flashing.
-					for (const [name, btn] of cellByName) btn.toggleClass('is-active', name === category);
+					for (const [name, btn] of cellByName) {
+						btn.toggleClass('is-active', name === category);
+						btn.setAttribute('aria-pressed', String(name === category));
+					}
 				});
 				cellByName.set(c.name, cell);
 			});
@@ -232,12 +271,18 @@ export class AddModal extends SheetModal {
 				cls: 'cb-note-inline',
 				type: 'text',
 				value: note,
-				attr: { 'data-cb-note-input': '', 'aria-label': t('添加备注') },
+				attr: { 'data-cb-note-input': '', maxlength: '30', 'aria-label': t('添加备注') },
 			});
 			noteInput = input;
 			input.addEventListener('input', () => {
 				note = input.value;
 				disarm();
+			});
+			input.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					submitFn?.();
+				}
 			});
 		}
 		this.syncText = (): void => {
@@ -265,9 +310,19 @@ export class AddModal extends SheetModal {
 					return;
 				}
 				void (async () => {
+					const ledger = this.host.settings.activeLedger;
 					try {
-						await this.host.store.removeTxn(this.host.settings.activeLedger, loc);
+						await this.host.store.removeTxn(ledger, loc);
 						this.close();
+						showUndoNotice(t('已删除'), t('撤销'), () => {
+							void (async () => {
+								try {
+									await this.host.store.addTxn(ledger, originalTxn);
+								} catch {
+									new Notice(t('恢复失败'));
+								}
+							})();
+						});
 					} catch {
 						new Notice(t('删除失败'));
 					}
@@ -277,6 +332,9 @@ export class AddModal extends SheetModal {
 
 		if (mobile) {
 			const keypad = contentEl.createDiv('cb-keypad');
+			// An edit prefill is selected like desktop text: the first digit starts over,
+			// while backspace/operators keep editing the existing amount.
+			let replaceEntry = expr !== '';
 			const keys: Array<[string, string]> = [
 				['7', '7'], ['8', '8'], ['9', '9'], ['back', ''],
 				['4', '4'], ['5', '5'], ['6', '6'], ['div', '÷'],
@@ -294,6 +352,10 @@ export class AddModal extends SheetModal {
 					btn.setAttribute('aria-label', t('退格'));
 				}
 				btn.addEventListener('click', () => {
+					if (replaceEntry) {
+						if (/^[0-9.]$/.test(key)) expr = '';
+						replaceEntry = false;
+					}
 					expr = pressKey(expr, key);
 					refreshAmount();
 					disarm();
@@ -318,7 +380,7 @@ export class AddModal extends SheetModal {
 				attr: { 'data-cb-confirm': '', type: 'button' },
 			});
 		}
-		confirmBtn.addEventListener('click', () => {
+		const submit = (): void => {
 			void (async () => {
 				if (saving) return;
 				const value = evaluateExpression(expr);
@@ -354,10 +416,15 @@ export class AddModal extends SheetModal {
 					refreshAmount();
 				}
 			})();
-		});
+		};
+		submitFn = submit;
+		confirmBtn.addEventListener('click', submit);
 
 		const syncKind = (): void => {
-			for (const [k, btn] of kindBtns) btn.toggleClass('is-active', k === kind);
+			for (const [k, btn] of kindBtns) {
+				btn.toggleClass('is-active', k === kind);
+				btn.setAttribute('aria-pressed', String(k === kind));
+			}
 			modalEl.toggleClass('cb-modal-income', kind === 'income');
 		};
 		syncKind();

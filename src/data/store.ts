@@ -1,8 +1,8 @@
 import { normalizePath, TFile, type App, type EventRef, type TAbstractFile } from 'obsidian';
 import type { DataStore } from '../contracts';
 import { isValidDay, isValidMonth, monthOf } from '../dates';
-import type { CashbookSettings, LocatedTxn, Txn, TxnLocation } from '../model';
-import { insertTxnLine, parseMonth, removeTxnLine, replaceTxnLine } from './codec';
+import type { CashbookSettings, Category, LocatedTxn, Txn, TxnLocation } from '../model';
+import { insertTxnLine, parseMonth, removeTxnLine, replaceCategoryName, replaceTxnLine } from './codec';
 
 interface CacheEntry {
 	mtime: number;
@@ -141,6 +141,22 @@ export class CashbookStore implements DataStore {
 		else await this.ensureFolder(this.ledgerDir(id));
 		this.clearCacheUnder(dir);
 		return id;
+	}
+
+	/** Rename a category in the registry's monthly files so historical lines keep grouping.
+	 * Only txn category fields change; prose, notes, and other ledgers stay untouched. */
+	async renameCategory(
+		ledger: string,
+		category: Pick<Category, 'id' | 'name' | 'nameEn'>,
+		nextName: string,
+	): Promise<void> {
+		const aliases = [category.id, category.name, category.nameEn].filter(Boolean);
+		for (const month of await this.listMonths(ledger)) {
+			const file = this.app.vault.getAbstractFileByPath(this.monthPath(ledger, month));
+			if (!(file instanceof TFile)) continue;
+			await this.app.vault.process(file, (text) => replaceCategoryName(text, month, aliases, nextName));
+		}
+		this.clearCacheUnder(this.ledgerDir(ledger));
 	}
 
 	async deleteLedger(ledger: string): Promise<void> {

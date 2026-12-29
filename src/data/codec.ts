@@ -193,6 +193,32 @@ export function insertTxnLine(text: string, txn: Txn): string {
 	return head.concat(block).join('');
 }
 
+/** Rewrite only the effective category field of txn lines whose category matches
+ * one of the aliases (case-insensitive, like resolveCategory). Every other byte
+ * — prose, notes, duplicate fields, line endings — stays in place. */
+export function replaceCategoryName(text: string, month: string, aliases: string[], next: string): string {
+	const wanted = new Set(aliases.map((name) => name.trim().toLowerCase()).filter(Boolean));
+	if (wanted.size === 0) return text;
+	const doc = scan(text, month);
+	let changed = false;
+	for (const block of doc.blocks) {
+		for (const t of block.txns) {
+			if (!wanted.has(t.txn.category.trim().toLowerCase())) continue;
+			const raw = doc.lines[t.line];
+			const body = bodyOf(raw);
+			const rest = body.slice(2);
+			for (const m of rest.matchAll(FIELD_RE)) {
+				if (m[1] !== 'category') continue;
+				const start = 2 + (m.index ?? 0);
+				doc.lines[t.line] = body.slice(0, start) + `[category:: ${next}]` + body.slice(start + m[0].length) + eolOf(raw);
+				changed = true;
+				break;
+			}
+		}
+	}
+	return changed ? doc.lines.join('') : text;
+}
+
 /** `index` is the position among all txn lines of the month, in parseMonth order. */
 export function replaceTxnLine(text: string, month: string, index: number, next: Txn): string {
 	const doc = scan(text, month);

@@ -363,7 +363,7 @@ export class DayPickerSheet extends SheetModal {
 		private day: string,
 		private onPick: (day: string) => void,
 	) {
-		super(app, t('请选择时间'));
+		super(app, t('选择日期'));
 	}
 
 	protected renderSheet(el: HTMLElement): void {
@@ -461,9 +461,12 @@ export class NoteSheet extends SheetModal {
 			text: t('确定'),
 			attr: { 'data-cb-note-confirm': '', type: 'button' },
 		});
+		// An existing note can be cleared by submitting an empty field; an empty
+		// new note has nothing to save, so confirm stays disabled until typing.
+		const hadNote = this.note.trim() !== '';
 		const sync = (): void => {
 			count.textContent = input.value.length + '/30';
-			confirm.disabled = input.value.trim() === '';
+			confirm.disabled = input.value.trim() === '' && !hadNote;
 		};
 		const submit = (): void => {
 			if (confirm.disabled) return;

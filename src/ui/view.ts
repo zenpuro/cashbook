@@ -2,7 +2,7 @@ import { ItemView, Notice, Platform, setIcon, type App, type WorkspaceLeaf } fro
 import type { CashbookHost } from '../contracts';
 import { monthLabel, monthOf, todayStr } from '../dates';
 import { getLocale, t } from '../i18n';
-import type { Kind, LocatedTxn } from '../model';
+import { categoryKey, type Kind, type LocatedTxn } from '../model';
 import { renderDetailPage } from './detail-page';
 import { animate, EASE_OUT, motionOK } from './motion';
 import { MonthGridSheet, MonthPickerSheet } from './sheet';
@@ -34,6 +34,9 @@ export class CashbookView extends ItemView {
 	/** Selected category key (registry id or raw name); '' = all. */
 	private category = '';
 	private seq = 0;
+	private barObserver: ResizeObserver | null = null;
+	private barMutation: MutationObserver | null = null;
+	private observedBars = new Set<Element>();
 	private unsubscribe: (() => void) | null = null;
 
 	private shell: {
@@ -85,6 +88,42 @@ export class CashbookView extends ItemView {
 			this.register(() => viewport.removeEventListener('resize', sync));
 		}
 		await this.refresh();
+		this.watchMobileBars();
+	}
+
+	/** Obsidian's floating bars can mount (or animate in) after the view's first
+	 * paint, so observe them rather than relying on a resize event that may never fire. */
+	private watchMobileBars(): void {
+		if (!Platform.isMobile || typeof MutationObserver === 'undefined') return;
+		const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.syncBottomInset()) : null;
+		this.barObserver = ro;
+		const attach = (): void => {
+			let foundNavbar = false;
+			for (const sel of ['.mobile-navbar', '.mobile-toolbar']) {
+				const el = document.querySelector(sel);
+				if (!el) continue;
+				if (sel === '.mobile-navbar') foundNavbar = true;
+				if (this.observedBars.has(el)) continue;
+				this.observedBars.add(el);
+				ro?.observe(el);
+				this.syncBottomInset();
+			}
+			if (foundNavbar) {
+				this.barMutation?.disconnect();
+				this.barMutation = null;
+			}
+		};
+		const mo = new MutationObserver(attach);
+		this.barMutation = mo;
+		mo.observe(document.body, { childList: true, subtree: true });
+		attach();
+		this.register(() => {
+			mo.disconnect();
+			ro?.disconnect();
+			this.barMutation = null;
+			this.barObserver = null;
+			this.observedBars.clear();
+		});
 	}
 
 	/** Obsidian mobile floats .mobile-navbar (and .mobile-toolbar while the
@@ -102,6 +141,11 @@ export class CashbookView extends ItemView {
 	async onClose(): Promise<void> {
 		this.unsubscribe?.();
 		this.unsubscribe = null;
+		this.barMutation?.disconnect();
+		this.barMutation = null;
+		this.barObserver?.disconnect();
+		this.barObserver = null;
+		this.observedBars.clear();
 		this.clearPageTransition();
 	}
 
@@ -111,6 +155,12 @@ export class CashbookView extends ItemView {
 		const settings = this.host.settings;
 		const txns = await this.host.store.getMonth(settings.activeLedger, this.month);
 		if (seq !== this.seq) return;
+		// A filter into a category that has no rows this month is a dead end; drop
+		// it and show the month's entries instead of an unexplained empty screen.
+		if (this.category) {
+			const categories = settings.categories[settings.activeLedger] ?? [];
+			if (!txns.some((x) => categoryKey(x.category, categories) === this.category)) this.category = '';
+		}
 		this.draw(txns);
 	}
 
@@ -196,6 +246,7 @@ export class CashbookView extends ItemView {
 						this.category = key;
 						void this.refresh();
 					},
+					onAdd: () => this.host.openAddModal(),
 					animateFrom:
 						motionOK() && (first || composeChanged || tabChanged || monthChanged || ledgerChanged)
 							? { arcs: prevArcs, bars: prevBars }
@@ -212,6 +263,7 @@ export class CashbookView extends ItemView {
 						void this.refresh();
 					},
 					onOpenTxn: (txn) => this.host.openAddModal({ ...txn }),
+					onAdd: () => this.host.openAddModal(),
 				});
 			}
 		};
@@ -344,7 +396,10 @@ export class CashbookView extends ItemView {
 		this.page = page;
 
 		if (Platform.isMobile) {
-			const fab = content.createEl('button', { cls: 'cb-fab', attr: { 'data-cb-add': '', type: 'button' } });
+			const fab = content.createEl('button', {
+				cls: 'cb-fab',
+				attr: { 'data-cb-add': '', type: 'button', 'aria-label': t('记一笔') },
+			});
 			setIcon(fab.createSpan('cb-fab-icon'), 'plus');
 			fab.createSpan({ text: t('记一笔') });
 			fab.addEventListener('click', () => this.host.openAddModal());
