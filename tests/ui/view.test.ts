@@ -583,7 +583,7 @@ describe('CashbookView: donut layout', () => {
 		expect(q(view.containerEl, '.cb-donut').classList.contains('cb-donut-wide')).toBe(true);
 	});
 
-	it('orders dense left callouts by arc with 7-unit spacing', async () => {
+	it('disperses dense callouts across both sides in arc order', async () => {
 		const { host, store } = makeHost();
 		const amounts: Array<[string, number]> = [
 			['购物', 2963],
@@ -602,11 +602,12 @@ describe('CashbookView: donut layout', () => {
 		expect(callout('交通').textContent).toBe('交通 5.63%');
 		expect(callout('服饰').textContent).toBe('服饰 1.73%');
 		expect(callout('通讯').textContent).toBe('通讯 0.54%');
-		expect(callout('通讯').getAttribute('x')).toBe('27');
+		expect(callout('服饰').getAttribute('x')).toBe('27');
+		expect(callout('服饰').getAttribute('y')).toBe('3.5');
+		expect(callout('交通').getAttribute('y')).toBe('10.5');
+		expect(callout('餐饮').getAttribute('y')).toBe('17.5');
+		expect(callout('通讯').getAttribute('x')).toBe('81');
 		expect(callout('通讯').getAttribute('y')).toBe('3.5');
-		expect(callout('服饰').getAttribute('y')).toBe('10.5');
-		expect(callout('交通').getAttribute('y')).toBe('17.5');
-		expect(callout('餐饮').getAttribute('y')).toBe('24.5');
 		expect(callout('购物').getAttribute('x')).toBe('81');
 		expect(callout('购物').getAttribute('y')).toBe('42.5');
 	});
@@ -638,7 +639,8 @@ describe('CashbookView: donut layout', () => {
 			const key = x < 54 ? 'left' : 'right';
 			sides.set(key, [...(sides.get(key) ?? []), y]);
 		}
-		expect(sides.get('left')?.length).toBeGreaterThanOrEqual(4);
+		expect(sides.get('left')).toHaveLength(3);
+		expect(sides.get('right')).toHaveLength(3);
 		for (const ys of sides.values()) {
 			ys.sort((a, b) => a - b);
 			for (let i = 1; i < ys.length; i++) {

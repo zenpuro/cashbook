@@ -51,7 +51,9 @@ const CALLOUT_TOP = 3.5;
 const CALLOUT_BOTTOM = 42.5;
 const CALLOUT_START_R = 19.6;
 const CALLOUT_ANCHOR_R = 22.6;
-const CALLOUT_TRUNK_DX = 24;
+const CALLOUT_MAX_PER_SIDE = 3;
+const CALLOUT_FLIP_DX = 8;
+const CALLOUT_LINE_DX = 26;
 const CALLOUT_LABEL_DX = 27;
 
 interface Callout {
@@ -73,8 +75,7 @@ function appendCallouts(
 	total: number,
 	categories: Category[],
 ): void {
-	const right: Callout[] = [];
-	const left: Callout[] = [];
+	const callouts: Callout[] = [];
 	let acc = 0;
 	for (const p of parts.slice(0, CALLOUT_MAX)) {
 		const pct = (p.total / total) * 100;
@@ -87,7 +88,7 @@ function appendCallouts(
 		const label = disp.label.length > 6 ? disp.label.slice(0, 5) + '…' : disp.label;
 		const anchorY = CY + sy * CALLOUT_ANCHOR_R;
 		const y = Math.min(CALLOUT_BOTTOM, Math.max(CALLOUT_TOP, anchorY));
-		(side === 1 ? right : left).push({
+		callouts.push({
 			name: p.name,
 			text: label + ' ' + pct.toFixed(2) + '%',
 			side,
@@ -98,6 +99,21 @@ function appendCallouts(
 			y,
 		});
 	}
+	for (let moved = true; moved; ) {
+		moved = false;
+		for (const over of [-1, 1] as const) {
+			const sideItems = callouts.filter((c) => c.side === over);
+			if (sideItems.length <= CALLOUT_MAX_PER_SIDE) continue;
+			const candidate = sideItems
+				.filter((c) => Math.abs(c.p2x - CX) <= CALLOUT_FLIP_DX)
+				.sort((a, b) => Math.abs(a.p2x - CX) - Math.abs(b.p2x - CX))[0];
+			if (!candidate) continue;
+			candidate.side = over === 1 ? -1 : 1;
+			moved = true;
+		}
+	}
+	const left = callouts.filter((c) => c.side === -1);
+	const right = callouts.filter((c) => c.side === 1);
 	for (const list of [left, right]) {
 		list.sort((a, b) => a.p2y - b.p2y);
 		for (let i = 1; i < list.length; i++) list[i].y = Math.max(list[i].y, list[i - 1].y + CALLOUT_GAP);
@@ -107,7 +123,7 @@ function appendCallouts(
 		for (const c of list) {
 			svg.appendChild(
 				svgEl('polyline', {
-					points: `${c.p1x},${c.p1y} ${c.p2x},${c.p2y} ${CX + c.side * CALLOUT_TRUNK_DX},${c.p2y} ${CX + c.side * CALLOUT_TRUNK_DX},${c.y} ${CX + c.side * CALLOUT_LABEL_DX},${c.y}`,
+					points: `${c.p1x},${c.p1y} ${c.p2x},${c.p2y} ${CX + c.side * CALLOUT_LINE_DX},${c.y}`,
 					fill: 'none', stroke: 'var(--cb-ink-3)', 'stroke-opacity': '0.6', 'stroke-width': '0.45',
 					class: 'cb-donut-callout-line',
 				}),
