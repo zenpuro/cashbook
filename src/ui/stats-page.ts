@@ -43,102 +43,8 @@ function card(parent: HTMLElement, key: string, label: string, value: string, co
 /** r chosen so the circumference is 100: dash values are percentages directly. */
 const DONUT_R = '15.91549431';
 
-const CX = 54;
-const CY = 23;
-const CALLOUT_MAX = 6;
-const CALLOUT_GAP = 7.0;
-const CALLOUT_TOP = 3.5;
-const CALLOUT_BOTTOM = 42.5;
-const CALLOUT_START_R = 19.6;
-const CALLOUT_ANCHOR_R = 22.6;
-const CALLOUT_MAX_PER_SIDE = 3;
-const CALLOUT_FLIP_DX = 8;
-const CALLOUT_LINE_DX = 26;
-const CALLOUT_LABEL_DX = 27;
-
-interface Callout {
-	name: string;
-	text: string;
-	side: 1 | -1;
-	p1x: number;
-	p1y: number;
-	p2x: number;
-	p2y: number;
-	y: number;
-}
-
-/** Top parts get "name xx.xx%" labels beside the ring; same-side labels are
-   pushed apart vertically so they never overlap. */
-function appendCallouts(
-	svg: SVGSVGElement,
-	parts: Array<{ total: number; key: string; name: string }>,
-	total: number,
-	categories: Category[],
-): void {
-	const callouts: Callout[] = [];
-	let acc = 0;
-	for (const p of parts.slice(0, CALLOUT_MAX)) {
-		const pct = (p.total / total) * 100;
-		const phi = ((acc + pct / 2) / 100) * Math.PI * 2;
-		acc += pct;
-		const sx = Math.sin(phi);
-		const sy = -Math.cos(phi);
-		const side: 1 | -1 = sx >= 0 ? 1 : -1;
-		const disp = categoryDisplay(p.key, categories);
-		const label = disp.label.length > 6 ? disp.label.slice(0, 5) + '…' : disp.label;
-		const anchorY = CY + sy * CALLOUT_ANCHOR_R;
-		const y = Math.min(CALLOUT_BOTTOM, Math.max(CALLOUT_TOP, anchorY));
-		callouts.push({
-			name: p.name,
-			text: label + ' ' + pct.toFixed(2) + '%',
-			side,
-			p1x: CX + sx * CALLOUT_START_R,
-			p1y: CY + sy * CALLOUT_START_R,
-			p2x: CX + sx * CALLOUT_ANCHOR_R,
-			p2y: anchorY,
-			y,
-		});
-	}
-	for (let moved = true; moved; ) {
-		moved = false;
-		for (const over of [-1, 1] as const) {
-			const sideItems = callouts.filter((c) => c.side === over);
-			if (sideItems.length <= CALLOUT_MAX_PER_SIDE) continue;
-			const candidate = sideItems
-				.filter((c) => Math.abs(c.p2x - CX) <= CALLOUT_FLIP_DX)
-				.sort((a, b) => Math.abs(a.p2x - CX) - Math.abs(b.p2x - CX))[0];
-			if (!candidate) continue;
-			candidate.side = over === 1 ? -1 : 1;
-			moved = true;
-		}
-	}
-	const left = callouts.filter((c) => c.side === -1);
-	const right = callouts.filter((c) => c.side === 1);
-	for (const list of [left, right]) {
-		list.sort((a, b) => a.p2y - b.p2y);
-		for (let i = 1; i < list.length; i++) list[i].y = Math.max(list[i].y, list[i - 1].y + CALLOUT_GAP);
-		const overflow = list.length > 0 ? list[list.length - 1].y - CALLOUT_BOTTOM : 0;
-		if (overflow > 0) for (const c of list) c.y -= overflow;
-		for (let i = list.length - 2; i >= 0; i--) list[i].y = Math.min(list[i].y, list[i + 1].y - CALLOUT_GAP);
-		for (const c of list) {
-			svg.appendChild(
-				svgEl('polyline', {
-					points: `${c.p1x},${c.p1y} ${c.p2x},${c.p2y} ${CX + c.side * CALLOUT_LINE_DX},${c.y}`,
-					fill: 'none', stroke: 'var(--cb-ink-3)', 'stroke-opacity': '0.6', 'stroke-width': '0.45',
-					class: 'cb-donut-callout-line',
-				}),
-			);
-			const text = svgEl('text', {
-				x: String(CX + c.side * CALLOUT_LABEL_DX), y: String(c.y),
-				'text-anchor': c.side === 1 ? 'start' : 'end', 'dominant-baseline': 'central',
-				'font-size': '2.8', fill: 'var(--cb-ink-2)',
-				class: 'cb-donut-callout', 'data-cb-callout': c.name,
-			});
-			text.textContent = c.text;
-			svg.appendChild(text);
-		}
-	}
-}
+const CX = 20;
+const CY = 20;
 
 function donut(
 	parts: Array<{ total: number; key: string; name: string }>,
@@ -146,7 +52,7 @@ function donut(
 	categories: Category[],
 	prevArcs?: Map<string, ArcState>,
 ): SVGSVGElement {
-	const svg = svgEl('svg', { viewBox: '0 0 108 46', class: 'cb-donut cb-donut-wide', role: 'img' });
+	const svg = svgEl('svg', { viewBox: '0 0 40 40', class: 'cb-donut', role: 'img' });
 	const cx = String(CX);
 	const cy = String(CY);
 	if (parts.length === 0) {
@@ -186,13 +92,6 @@ function donut(
 			}
 			acc += pct;
 			idx++;
-		}
-	}
-	appendCallouts(svg, parts, total, categories);
-	const callouts = svg.querySelectorAll('.cb-donut-callout, .cb-donut-callout-line');
-	if (callouts.length > 0 && motionOK()) {
-		for (const el of callouts) {
-			animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: EASE_OUT, delay: 140 });
 		}
 	}
 	return svg;
@@ -256,7 +155,7 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 		const mid = row.createDiv('cb-bar-mid');
 		const top = mid.createDiv('cb-bar-top');
 		top.createSpan({ cls: 'cb-bar-name', text: disp.label });
-		// Percentages live on the donut callouts, not in the rank rows.
+		top.createSpan({ cls: 'cb-bar-pct', text: ((p.total / total) * 100).toFixed(2) + '%' });
 		const track = mid.createDiv('cb-bar-track');
 		const fill = track.createDiv('cb-bar-fill');
 		fill.style.setProperty('--c', categoryColor(p.key, opts.categories));

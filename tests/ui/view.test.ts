@@ -71,7 +71,7 @@ describe('CashbookView: stats home', () => {
 		expect(q(view.containerEl, '[data-cb-tab="stats"]').classList.contains('is-active')).toBe(true);
 	});
 
-	it('lists category bars sorted desc, percentages on donut callouts', async () => {
+	it('lists category bars sorted desc with percentages after names', async () => {
 		const { host, store } = makeHost();
 		await seed(store);
 		const view = await makeView(host);
@@ -79,9 +79,11 @@ describe('CashbookView: stats home', () => {
 		const bars = [...view.containerEl.querySelectorAll('[data-cb-bar]')];
 		expect(bars.map((b) => b.getAttribute('data-cb-bar'))).toEqual(['交通', '餐饮']);
 		expect(q(view.containerEl, '[data-cb-bar="交通"]').textContent).toContain('18.80');
-		expect(q(view.containerEl, '[data-cb-bar="交通"]').textContent).not.toContain('55.85%');
-		expect(q(view.containerEl, '[data-cb-callout="交通"]').textContent).toBe('交通 55.85%');
-		expect(q(view.containerEl, '[data-cb-callout="餐饮"]').textContent).toBe('餐饮 44.15%');
+		expect(q(view.containerEl, '[data-cb-bar="交通"] .cb-bar-name').textContent).toBe('交通');
+		expect(q(view.containerEl, '[data-cb-bar="交通"] .cb-bar-pct').textContent).toBe('55.85%');
+		expect(q(view.containerEl, '[data-cb-bar="餐饮"] .cb-bar-pct').textContent).toBe('44.15%');
+		expect(view.containerEl.querySelector('[data-cb-callout]')).toBeNull();
+		expect(view.containerEl.querySelector('.cb-donut-callout-line')).toBeNull();
 		expect(view.containerEl.querySelectorAll('svg.cb-donut circle').length).toBe(2);
 	});
 
@@ -93,7 +95,8 @@ describe('CashbookView: stats home', () => {
 		q(view.containerEl, '[data-cb-compose="income"]').click();
 		await flush();
 		expect([...view.containerEl.querySelectorAll('[data-cb-bar]')].map((b) => b.getAttribute('data-cb-bar'))).toEqual(['工资']);
-		expect(q(view.containerEl, '[data-cb-callout="工资"]').textContent).toBe('工资 100.00%');
+		expect(q(view.containerEl, '[data-cb-bar="工资"] .cb-bar-pct').textContent).toBe('100.00%');
+		expect(view.containerEl.querySelector('[data-cb-callout]')).toBeNull();
 	});
 
 	it('clicking a category bar opens the detail tab filtered by it', async () => {
@@ -120,7 +123,7 @@ describe('CashbookView: stats home', () => {
 
 		const bars = [...view.containerEl.querySelectorAll('[data-cb-bar]')];
 		expect(bars.map((b) => b.getAttribute('data-cb-bar'))).toEqual(['餐饮', '交通']);
-		expect(q(view.containerEl, '[data-cb-callout="餐饮"]').textContent).toBe('餐饮 92.31%');
+		expect(q(view.containerEl, '[data-cb-bar="餐饮"] .cb-bar-pct').textContent).toBe('92.31%');
 		expect(q(view.containerEl, '[data-cb-bar="餐饮"]').textContent).toContain('60.00');
 		expect(view.containerEl.querySelectorAll('svg.cb-donut circle').length).toBe(2);
 
@@ -568,7 +571,7 @@ describe('CashbookView: desktop month grid', () => {
 });
 
 describe('CashbookView: donut layout', () => {
-	it('desktop: no center text, callouts capped at six with leader lines', async () => {
+	it('desktop: compact ring with no center text, callouts, or leader lines', async () => {
 		const { host, store } = makeHost();
 		const names = ['餐饮', '交通', '服饰', '购物', '教育', '娱乐', '运动'];
 		for (const [i, name] of names.entries()) {
@@ -577,42 +580,15 @@ describe('CashbookView: donut layout', () => {
 		const view = await makeView(host);
 		expect(view.containerEl.querySelector('.cb-donut-total')).toBeNull();
 		expect(view.containerEl.querySelector('.cb-donut-label')).toBeNull();
-		const callouts = [...view.containerEl.querySelectorAll('[data-cb-callout]')];
-		expect(callouts).toHaveLength(6);
-		expect(view.containerEl.querySelectorAll('.cb-donut-callout-line')).toHaveLength(6);
-		expect(q(view.containerEl, '.cb-donut').classList.contains('cb-donut-wide')).toBe(true);
+		expect(view.containerEl.querySelector('[data-cb-callout]')).toBeNull();
+		expect(view.containerEl.querySelector('.cb-donut-callout-line')).toBeNull();
+		expect(view.containerEl.querySelectorAll('svg.cb-donut circle')).toHaveLength(7);
+		const svg = q(view.containerEl, '.cb-donut');
+		expect(svg.getAttribute('viewBox')).toBe('0 0 40 40');
+		expect(svg.classList.contains('cb-donut-wide')).toBe(false);
 	});
 
-	it('disperses dense callouts across both sides in arc order', async () => {
-		const { host, store } = makeHost();
-		const amounts: Array<[string, number]> = [
-			['购物', 2963],
-			['餐饮', 275],
-			['交通', 198],
-			['服饰', 61],
-			['通讯', 19],
-		];
-		for (const [category, amount] of amounts) {
-			await store.addTxn(LEDGER, txn({ category, amount: cents(-amount), note: '' }));
-		}
-		const view = await makeView(host);
-		const callout = (name: string) => q(view.containerEl, `[data-cb-callout="${name}"]`);
-		expect(callout('购物').textContent).toBe('购物 84.27%');
-		expect(callout('餐饮').textContent).toBe('餐饮 7.82%');
-		expect(callout('交通').textContent).toBe('交通 5.63%');
-		expect(callout('服饰').textContent).toBe('服饰 1.73%');
-		expect(callout('通讯').textContent).toBe('通讯 0.54%');
-		expect(callout('服饰').getAttribute('x')).toBe('27');
-		expect(callout('服饰').getAttribute('y')).toBe('3.5');
-		expect(callout('交通').getAttribute('y')).toBe('10.5');
-		expect(callout('餐饮').getAttribute('y')).toBe('17.5');
-		expect(callout('通讯').getAttribute('x')).toBe('81');
-		expect(callout('通讯').getAttribute('y')).toBe('3.5');
-		expect(callout('购物').getAttribute('x')).toBe('81');
-		expect(callout('购物').getAttribute('y')).toBe('42.5');
-	});
-
-	it('keeps dense callouts bounded, spaced >= 7, capped at six with matching leaders', async () => {
+	it('shows every bar percentage even past six categories', async () => {
 		const { host, store } = makeHost();
 		const amounts: Array<[string, number]> = [
 			['购物', 8400],
@@ -627,38 +603,22 @@ describe('CashbookView: donut layout', () => {
 			await store.addTxn(LEDGER, txn({ category, amount: cents(-amount), note: '' }));
 		}
 		const view = await makeView(host);
-		const callouts = [...view.containerEl.querySelectorAll<SVGTextElement>('[data-cb-callout]')];
-		expect(callouts).toHaveLength(6);
-		expect(view.containerEl.querySelectorAll('.cb-donut-callout-line')).toHaveLength(callouts.length);
-		const sides = new Map<string, number[]>();
-		for (const el of callouts) {
-			const x = Number(el.getAttribute('x'));
-			const y = Number(el.getAttribute('y'));
-			expect(y).toBeGreaterThanOrEqual(3.5);
-			expect(y).toBeLessThanOrEqual(42.5);
-			const key = x < 54 ? 'left' : 'right';
-			sides.set(key, [...(sides.get(key) ?? []), y]);
-		}
-		expect(sides.get('left')).toHaveLength(3);
-		expect(sides.get('right')).toHaveLength(3);
-		for (const ys of sides.values()) {
-			ys.sort((a, b) => a - b);
-			for (let i = 1; i < ys.length; i++) {
-				expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(7);
-			}
-		}
+		expect([...view.containerEl.querySelectorAll('.cb-bar-pct')].map((el) => el.textContent)).toEqual([
+			'84.00%', '7.80%', '5.60%', '1.75%', '0.55%', '0.20%', '0.10%',
+		]);
 	});
 
-	it('mobile: same callout layout as desktop, no center text or bar percentages', async () => {
+	it('mobile: same compact ring and bar percentages as desktop', async () => {
 		Platform.isMobile = true;
 		const { host, store } = makeHost();
 		await seed(store);
 		const view = await makeView(host);
 		expect(view.containerEl.querySelector('.cb-donut-total')).toBeNull();
 		expect(view.containerEl.querySelector('.cb-donut-label')).toBeNull();
-		expect(q(view.containerEl, '.cb-donut').classList.contains('cb-donut-wide')).toBe(true);
-		expect(q(view.containerEl, '[data-cb-callout="交通"]').textContent).toBe('交通 55.85%');
-		expect(view.containerEl.querySelector('.cb-bar-pct')).toBeNull();
+		expect(view.containerEl.querySelector('[data-cb-callout]')).toBeNull();
+		expect(q(view.containerEl, '.cb-donut').getAttribute('viewBox')).toBe('0 0 40 40');
+		expect(q(view.containerEl, '[data-cb-bar="交通"] .cb-bar-pct').textContent).toBe('55.85%');
+		expect(q(view.containerEl, '[data-cb-bar="餐饮"] .cb-bar-pct').textContent).toBe('44.15%');
 	});
 });
 
