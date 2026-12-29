@@ -47,6 +47,20 @@ function amountText(modal: AddModal): string {
 	return q(modal.modalEl, '[data-cb-amount]').textContent ?? '';
 }
 
+function tapeText(modal: AddModal): string {
+	return q(modal.modalEl, '[data-cb-tape] .cb-tape-text').textContent ?? '';
+}
+
+function caret(modal: AddModal): HTMLElement {
+	return q(modal.modalEl, '.cb-tape-caret');
+}
+
+function pendingKeys(modal: AddModal): string[] {
+	return [...modal.modalEl.querySelectorAll('[data-cb-key].is-pending')].map(
+		(el) => el.getAttribute('data-cb-key') ?? '',
+	);
+}
+
 async function seededTxn(host: CashbookHost): Promise<LocatedTxn> {
 	await host.store.addTxn(LEDGER, { day: DAY, time: '12:01', category: '餐饮', amount: cents(-1486), note: '午餐' });
 	return (await host.store.getMonth(LEDGER, monthOf(DAY)))[0];
@@ -99,6 +113,10 @@ describe('AddModal: new entry', () => {
 		expect(q(modal.modalEl, '[data-cb-kind="expense"]').classList.contains('is-active')).toBe(true);
 		expect(q(modal.modalEl, '[data-cb-date]').textContent).toContain(dayLabel(DAY, 'zh'));
 		expect(amountText(modal)).toBe('0.00');
+		expect(q(modal.modalEl, '[data-cb-amount]').classList.contains('is-zero')).toBe(true);
+		expect(q(modal.modalEl, '[data-cb-tape]').classList.contains('is-on')).toBe(false);
+		expect(tapeText(modal)).toBe('');
+		expect(caret(modal).hidden).toBe(true);
 		expect(modal.modalEl.querySelector('[data-cb-expr]')).toBeNull();
 		const active = q(modal.modalEl, '.cb-cell.is-active');
 		expect(active.getAttribute('data-cb-category')).toBe('餐饮');
@@ -137,6 +155,7 @@ describe('AddModal: new entry', () => {
 		expect(q(modal.modalEl, '.cb-cell.is-active').getAttribute('data-cb-category')).toBe('工资');
 		expect(modal.modalEl.querySelectorAll('[data-cb-category]')).toHaveLength(5);
 		press(modal, '8', '0', '0', '0');
+		expect(q(modal.modalEl, '[data-cb-amount]').classList.contains('cb-income')).toBe(true);
 		q(modal.modalEl, '[data-cb-key="confirm"]').click();
 		await flush();
 		expect(app.vault.files.get(PATH)).toContain('[category:: 工资] [amount:: 8000.00]');
@@ -152,7 +171,8 @@ describe('AddModal: new entry', () => {
 		expect(confirm.disabled).toBe(true);
 
 		press(modal, 'back', '1', 'add');
-		expect(amountText(modal)).toBe('1+');
+		expect(amountText(modal)).toBe('1.00');
+		expect(tapeText(modal)).toBe('1 +');
 		expect(confirm.disabled).toBe(true);
 
 		press(modal, '2');
@@ -178,9 +198,116 @@ describe('AddModal: new entry', () => {
 		press(modal, '1', '2', 'back');
 		expect(amountText(modal)).toBe('1.00');
 		press(modal, 'add', 'sub', 'mul', 'div');
-		expect(amountText(modal)).toBe('1÷');
+		expect(amountText(modal)).toBe('1.00');
+		expect(tapeText(modal)).toBe('1 ÷');
 		press(modal, '3');
 		expect(amountText(modal)).toBe('0.33');
+	});
+
+	it('shows the two-line readout with tape and running result', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		press(modal, '3', '5', '.', '5', 'add', '1', '8');
+		expect(amountText(modal)).toBe('53.50');
+		expect(tapeText(modal)).toBe('35.5 + 18');
+		expect(q(modal.modalEl, '[data-cb-tape]').classList.contains('is-on')).toBe(true);
+		expect(caret(modal).hidden).toBe(true);
+		expect(pendingKeys(modal)).toEqual([]);
+		const confirm = q(modal.modalEl, '[data-cb-key="confirm"]') as HTMLButtonElement;
+		expect(confirm.disabled).toBe(false);
+	});
+
+	it('highlights the pending operator key and caret while trailing', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		const confirm = q(modal.modalEl, '[data-cb-key="confirm"]') as HTMLButtonElement;
+		press(modal, '1', '2', 'add');
+		expect(amountText(modal)).toBe('12.00');
+		expect(tapeText(modal)).toBe('12 +');
+		expect(pendingKeys(modal)).toEqual(['add']);
+		expect(caret(modal).hidden).toBe(false);
+		expect(confirm.disabled).toBe(true);
+
+		press(modal, 'mul');
+		expect(tapeText(modal)).toBe('12 ×');
+		expect(pendingKeys(modal)).toEqual(['mul']);
+
+		press(modal, 'sub');
+		expect(pendingKeys(modal)).toEqual(['sub']);
+		press(modal, 'div');
+		expect(pendingKeys(modal)).toEqual(['div']);
+
+		press(modal, '4');
+		expect(pendingKeys(modal)).toEqual([]);
+		expect(caret(modal).hidden).toBe(true);
+		expect(tapeText(modal)).toBe('12 ÷ 4');
+		expect(amountText(modal)).toBe('3.00');
+		expect(confirm.disabled).toBe(false);
+	});
+
+	it('shows a dash with error state for divide by zero and recovers on backspace', () => {
+		const { host } = makeHost();
+		const modal = openModal(host);
+		const confirm = q(modal.modalEl, '[data-cb-key="confirm"]') as HTMLButtonElement;
+		const amount = q(modal.modalEl, '[data-cb-amount]');
+		press(modal, '5', 'div', '0');
+		expect(amountText(modal)).toBe('—');
+		expect(amount.classList.contains('is-error')).toBe(true);
+		expect(amount.classList.contains('is-zero')).toBe(false);
+		expect(confirm.disabled).toBe(true);
+		expect(tapeText(modal)).toBe('5 ÷ 0');
+		expect(pendingKeys(modal)).toEqual([]);
+
+		press(modal, 'back');
+		expect(amountText(modal)).toBe('5.00');
+		expect(amount.classList.contains('is-error')).toBe(false);
+		expect(tapeText(modal)).toBe('5 ÷');
+		expect(pendingKeys(modal)).toEqual(['div']);
+		expect(confirm.disabled).toBe(true);
+
+		press(modal, 'back');
+		expect(amountText(modal)).toBe('5.00');
+		expect(amount.classList.contains('is-error')).toBe(false);
+		expect(tapeText(modal)).toBe('');
+		expect(q(modal.modalEl, '[data-cb-tape]').classList.contains('is-on')).toBe(false);
+		expect(confirm.disabled).toBe(false);
+	});
+
+	it('long-press backspace clears the expression, while a short click deletes one char', () => {
+		vi.useFakeTimers();
+		try {
+			const { host } = makeHost();
+			const modal = openModal(host);
+			const back = q(modal.modalEl, '[data-cb-key="back"]');
+			const confirm = q(modal.modalEl, '[data-cb-key="confirm"]') as HTMLButtonElement;
+			press(modal, '1', '2', 'add', '3');
+			expect(amountText(modal)).toBe('15.00');
+			expect(tapeText(modal)).toBe('12 + 3');
+			expect(confirm.disabled).toBe(false);
+
+			back.dispatchEvent(new Event('pointerdown'));
+			vi.advanceTimersByTime(300);
+			back.dispatchEvent(new Event('pointerup'));
+			back.click();
+			expect(tapeText(modal)).toBe('12 +');
+			expect(amountText(modal)).toBe('12.00');
+			expect(pendingKeys(modal)).toEqual(['add']);
+			expect(caret(modal).hidden).toBe(false);
+
+			back.dispatchEvent(new Event('pointerdown'));
+			vi.advanceTimersByTime(520);
+			back.dispatchEvent(new Event('pointerup'));
+			back.click();
+			expect(amountText(modal)).toBe('0.00');
+			expect(tapeText(modal)).toBe('');
+			expect(q(modal.modalEl, '[data-cb-tape]').classList.contains('is-on')).toBe(false);
+			expect(pendingKeys(modal)).toEqual([]);
+			expect(caret(modal).hidden).toBe(true);
+			expect(confirm.disabled).toBe(true);
+			expect(q(modal.modalEl, '[data-cb-amount]').classList.contains('is-zero')).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 
@@ -288,6 +415,26 @@ describe('AddModal: edit mode', () => {
 		press(modal, 'back');
 		expect(amountText(modal)).toBe('14.80');
 	});
+
+	it('long-press backspace clears an edit prefill to zero', () => {
+		vi.useFakeTimers();
+		try {
+			const { host } = makeHost();
+			const modal = openModal(host, { amount: cents(-1486), category: '餐饮' });
+			expect(amountText(modal)).toBe('14.86');
+			const back = q(modal.modalEl, '[data-cb-key="back"]');
+			back.dispatchEvent(new Event('pointerdown'));
+			vi.advanceTimersByTime(520);
+			back.dispatchEvent(new Event('pointerup'));
+			back.click();
+			expect(amountText(modal)).toBe('0.00');
+			expect((q(modal.modalEl, '[data-cb-key="confirm"]') as HTMLButtonElement).disabled).toBe(true);
+			press(modal, '3');
+			expect(amountText(modal)).toBe('3.00');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
 
 describe('AddModal: desktop entry', () => {
@@ -317,6 +464,7 @@ describe('AddModal: desktop entry', () => {
 		expect(modal.modalEl.querySelector('[data-cb-key]')).toBeNull();
 		expect(modal.modalEl.querySelector('[data-cb-note-open]')).toBeNull();
 		expect(modal.modalEl.querySelector('[data-cb-amount]')).toBeNull();
+		expect(modal.modalEl.querySelector('[data-cb-tape]')).toBeNull();
 		expect(modal.modalEl.querySelector('[data-cb-expr]')).toBeNull();
 	});
 

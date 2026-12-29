@@ -27,7 +27,7 @@ Preconditions: baseline (`up` done, view mounted). `live.mjs prove` runs open �
 - Category: `await click('[data-cb-category="餐饮"]');` → cell gains `is-active`.
 - Date: `await click('[data-cb-date]'); await wait('[data-cb-day-cell]');` → today's cell carries `is-active`; future days `disabled`; `[data-cb-cal-next]` `disabled` at the current month. Click a day → sheet closes, date button updates, save lands in that day's file. Close the date sheet with `await close();` (the stacked-modal helper).
 - Note (mobile): `await click('[data-cb-note-open]'); await wait('[data-cb-note]');` then `set('[data-cb-note]', '午饭'); await click('[data-cb-note-confirm]');` → trigger shows the trimmed note. **Desktop: inline `[data-cb-note-input]` with `set(...)`, no sheet.**
-- Keypad (mobile): click `[data-cb-key="7"]`, `[data-cb-key="add"]`, `[data-cb-key="3"]` → `[data-cb-amount]` reads `10.00` (the big result line is the single readout). **Desktop: no keypad; `set('[data-cb-amount-input]', '…')` (non-numeric characters are stripped).**
+- Keypad (mobile): click `[data-cb-key="7"]`, `[data-cb-key="add"]`, `[data-cb-key="3"]` → `[data-cb-amount]` reads `10.00` and `[data-cb-tape]` shows `7 + 3` (`.cb-tape.is-on`). A trailing operator previews the left side in `[data-cb-amount]`, marks that operator key `.is-pending` and shows the caret; an invalid expression like `5÷0` shows `—` with `.is-error`. Long-press backspace (520ms) clears the expression and tape, a short click deletes one char. **Desktop: no keypad and no tape; `set('[data-cb-amount-input]', '…')` (non-numeric characters are stripped).**
 - Confirm: mobile `await click('[data-cb-key="confirm"]');`, desktop `await click('[data-cb-confirm]');` → sheet closes; read `<vault>/Cashbook/默认账本/YYYY-MM.md` on disk for the new `- [time:: …] [category:: …] [amount:: …]` line, seed lines byte-identical. Shot the detail/stats state after.
 - Edit: on the detail tab, `await click('[data-cb-txn]');` → prefilled sheet with `[data-cb-delete]`; delete needs two clicks, then the line is gone from disk. The follow-up Notice exposes `.cb-notice-undo`; clicking it calls `store.addTxn` with the pre-delete transaction (line order inside the day may change) and the line reappears on disk.
 
@@ -35,6 +35,6 @@ Preconditions: baseline (`up` done, view mounted). `live.mjs prove` runs open �
 
 - The date and note live in closure variables, not inputs on the sheet; assert through the trigger buttons and the saved line on disk. Desktop note input has `maxlength=30`, matching the mobile NoteSheet.
 - The date sheet title is 选择日期, not 请选择时间.
-- Confirm stays **disabled** (light color) until a valid amount is entered; empty or ≤0 cannot be submitted, so assert the disabled state, not a Notice. An invalid prefill day raises 请选择日期 on confirm.
+- Confirm stays **disabled** (light color) until a valid amount is entered; empty, an invalid expression (`—`) or ≤0 cannot be submitted, so assert the disabled state, not a Notice. An invalid prefill day raises 请选择日期 on confirm.
 - The real Obsidian mobile navbar floats at the bottom; the sheet and confirm key must paint above it. Only a screenshot proves this. Desktop has no navbar; the modal centers instead.
 - Each `prove` leg (mobile and desktop) appends one 餐饮 −12.50 line; exact-total assertions read the file first.
