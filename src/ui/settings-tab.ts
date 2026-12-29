@@ -47,6 +47,7 @@ export class CashbookSettingTab extends PluginSettingTab {
 	private categoryKind: Kind = 'expense';
 	private draftName = '';
 	private draftIcon = 'tag';
+	private entered = false;
 
 	constructor(
 		app: App,
@@ -70,6 +71,11 @@ export class CashbookSettingTab extends PluginSettingTab {
 		this.renderLedgers(this.section(containerEl, 'ledgers'));
 		this.renderColors(this.section(containerEl, 'colors'));
 		this.renderCategories(this.section(containerEl, 'categories'));
+		if (!this.entered) {
+			this.entered = true;
+			containerEl.addClass('is-entering');
+			window.setTimeout(() => containerEl.removeClass('is-entering'), 520);
+		}
 	}
 
 	private section(parent: HTMLElement, name: string): HTMLElement {

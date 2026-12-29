@@ -4,6 +4,7 @@ import { byCategory, summarize } from '../data/stats';
 import { t } from '../i18n';
 import type { Category, Kind, LocatedTxn } from '../model';
 import { categoryDisplay } from './detail-page';
+import { animate, EASE_OUT, motionOK } from './motion';
 import { categoryColor } from './palette';
 
 export interface StatsPageOpts {
@@ -12,6 +13,13 @@ export interface StatsPageOpts {
 	compose: Kind;
 	onCompose(kind: Kind): void;
 	onPickCategory(key: string): void;
+	/** Previous donut/bar state so a re-render morphs instead of snapping. */
+	animateFrom?: { arcs?: Map<string, ArcState>; bars?: Map<string, string> };
+}
+
+export interface ArcState {
+	dash: string;
+	offset: string;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -117,6 +125,7 @@ function donut(
 	parts: Array<{ total: number; key: string; name: string }>,
 	total: number,
 	categories: Category[],
+	prevArcs?: Map<string, ArcState>,
 ): SVGSVGElement {
 	const svg = svgEl('svg', { viewBox: '0 0 108 46', class: 'cb-donut cb-donut-wide', role: 'img' });
 	const cx = String(CX);
@@ -130,22 +139,43 @@ function donut(
 		);
 	} else {
 		let acc = 0;
+		let idx = 0;
 		for (const p of parts) {
 			const pct = (p.total / total) * 100;
 			const dash = parts.length === 1 ? 100 : Math.max(pct - 0.7, 0.3);
-			svg.appendChild(
-				svgEl('circle', {
-					cx, cy, r: DONUT_R, fill: 'none',
-					stroke: categoryColor(p.key, categories),
-					'stroke-width': '5.5',
-					'stroke-dasharray': dash + ' ' + (100 - dash),
-					'stroke-dashoffset': String(25 - acc),
-				}),
-			);
+			const dashValue = dash + ' ' + (100 - dash);
+			const offsetValue = String(25 - acc);
+			const arc = svgEl('circle', {
+				cx, cy, r: DONUT_R, fill: 'none',
+				stroke: categoryColor(p.key, categories),
+				'stroke-width': '5.5',
+				'stroke-dasharray': dashValue,
+				'stroke-dashoffset': offsetValue,
+				'data-cb-arc': p.name,
+			});
+			svg.appendChild(arc);
+			if (motionOK()) {
+				const from = prevArcs?.get(p.name) ?? { dash: '0 100', offset: offsetValue };
+				animate(
+					arc,
+					[
+						{ strokeDasharray: from.dash, strokeDashoffset: from.offset },
+						{ strokeDasharray: dashValue, strokeDashoffset: offsetValue },
+					],
+					{ duration: 360, easing: EASE_OUT, delay: Math.min(idx, 6) * 18 },
+				);
+			}
 			acc += pct;
+			idx++;
 		}
 	}
 	appendCallouts(svg, parts, total, categories);
+	const callouts = svg.querySelectorAll('.cb-donut-callout, .cb-donut-callout-line');
+	if (callouts.length > 0 && motionOK()) {
+		for (const el of callouts) {
+			animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: EASE_OUT, delay: 140 });
+		}
+	}
 	return svg;
 }
 
@@ -175,7 +205,7 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 
 	const parts = byCategory(opts.txns, opts.compose, opts.categories);
 	const total = parts.reduce((s, p) => s + p.total, 0);
-	chartPanel.appendChild(donut(parts, total, opts.categories));
+	chartPanel.appendChild(donut(parts, total, opts.categories, opts.animateFrom?.arcs));
 
 	const rankPanel = composeGrid.createDiv('cb-panel');
 	if (parts.length === 0) {
@@ -184,6 +214,7 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 	}
 
 	const list = rankPanel.createDiv('cb-bars');
+	let barIndex = 0;
 	for (const p of parts) {
 		const row = list.createEl('button', { cls: 'cb-bar-row', attr: { 'data-cb-bar': p.name, type: 'button' } });
 		const disp = categoryDisplay(p.key, opts.categories);
@@ -197,9 +228,21 @@ export function renderStatsPage(container: HTMLElement, opts: StatsPageOpts): vo
 		const track = mid.createDiv('cb-bar-track');
 		const fill = track.createDiv('cb-bar-fill');
 		fill.style.setProperty('--c', categoryColor(p.key, opts.categories));
-		fill.setCssStyles({ width: Math.max((p.total / total) * 100, 2).toFixed(1) + '%' });
+		const target = Math.max((p.total / total) * 100, 2).toFixed(1) + '%';
+		fill.setCssStyles({ width: target });
+		if (opts.animateFrom && motionOK()) {
+			const from = opts.animateFrom.bars?.get(p.name) ?? '0%';
+			if (from !== target) {
+				animate(fill, [{ width: from }, { width: target }], {
+					duration: 340,
+					easing: EASE_OUT,
+					delay: Math.min(barIndex, 8) * 18,
+				});
+			}
+		}
 		row.createDiv({ cls: 'cb-bar-amount', text: formatAmountGrouped(p.total) });
 		setIcon(row.createDiv('cb-bar-chev'), 'chevron-right');
 		row.addEventListener('click', () => opts.onPickCategory(p.key));
+		barIndex++;
 	}
 }

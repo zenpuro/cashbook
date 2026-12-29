@@ -6,6 +6,7 @@ import { getLocale, t } from '../i18n';
 import { cents, kindOf, type Category, type Kind, type Txn, type TxnLocation } from '../model';
 import { evaluateExpression } from './calculator';
 import { categoryDisplay } from './detail-page';
+import { animate, EASE_OUT, motionOK } from './motion';
 import { categoryColor } from './palette';
 import { DayPickerSheet, NoteSheet, SheetModal } from './sheet';
 
@@ -53,8 +54,9 @@ export function pressKey(expr: string, key: string): string {
 const openModals = new Set<AddModal>();
 
 export class AddModal extends SheetModal {
-	private refreshGrid: (() => void) | null = null;
+	private refreshGrid: ((animateSwitch?: boolean) => void) | null = null;
 	private syncText: (() => void) | null = null;
+	private gridTimer = 0;
 
 	constructor(
 		private host: CashbookHost,
@@ -112,7 +114,7 @@ export class AddModal extends SheetModal {
 				const cats = kindCategories();
 				if (!cats.some((c) => c.name === category)) category = cats[0]?.name ?? '';
 				syncKind();
-				this.refreshGrid?.();
+				this.refreshGrid?.(true);
 				refreshAmount();
 				disarm();
 			});
@@ -138,7 +140,19 @@ export class AddModal extends SheetModal {
 		const refreshAmount = (): void => {
 			const value = evaluateExpression(expr);
 			if (amountEl) {
-				amountEl.textContent = value !== null ? formatAmountGrouped(value) : expr === '' ? '0.00' : expr;
+				const next = value !== null ? formatAmountGrouped(value) : expr === '' ? '0.00' : expr;
+				const changed = amountEl.textContent !== next;
+				amountEl.textContent = next;
+				if (changed && motionOK()) {
+					animate(
+						amountEl,
+						[
+							{ opacity: 0.45, transform: 'translateY(-0.05em)' },
+							{ opacity: 1, transform: 'none' },
+						],
+						{ duration: 140, easing: EASE_OUT },
+					);
+				}
 				amountEl.toggleClass('is-zero', expr === '');
 				amountEl.toggleClass('cb-expense', kind === 'expense');
 				amountEl.toggleClass('cb-income', kind === 'income');
@@ -165,26 +179,37 @@ export class AddModal extends SheetModal {
 		}
 
 		const gridEl = contentEl.createDiv('cb-grid');
-		this.refreshGrid = (): void => {
+		let cellByName = new Map<string, HTMLButtonElement>();
+		this.refreshGrid = (animateSwitch = false): void => {
 			gridEl.empty();
+			cellByName = new Map();
 			const cats = kindCategories();
 			const shown = cats.map((c) => ({ name: c.name, ...categoryDisplay(c.name, cats) }));
 			if (category && !shown.some((c) => c.name === category)) {
 				shown.unshift({ name: category, ...categoryDisplay(category, cats) });
 			}
-			for (const c of shown) {
+			shown.forEach((c, i) => {
 				const cell = gridEl.createEl('button', {
 					cls: 'cb-cell' + (c.name === category ? ' is-active' : ''),
 					attr: { 'data-cb-category': c.label, type: 'button' },
 				});
 				cell.style.setProperty('--c', categoryColor(c.name, cats));
+				cell.style.setProperty('--i', String(Math.min(i, 8)));
 				setIcon(cell.createDiv('cb-cell-icon'), c.icon);
 				cell.createDiv({ cls: 'cb-cell-label', text: c.label });
 				cell.addEventListener('click', () => {
-					category = c.name;
-					this.refreshGrid?.();
 					disarm();
+					if (category === c.name) return;
+					category = c.name;
+					// Swap selection in place so the ring/background transitions instead of flashing.
+					for (const [name, btn] of cellByName) btn.toggleClass('is-active', name === category);
 				});
+				cellByName.set(c.name, cell);
+			});
+			if (animateSwitch) {
+				gridEl.addClass('is-switch');
+				window.clearTimeout(this.gridTimer);
+				this.gridTimer = window.setTimeout(() => gridEl.removeClass('is-switch'), 420);
 			}
 		};
 
@@ -343,6 +368,7 @@ export class AddModal extends SheetModal {
 
 	onClose(): void {
 		openModals.delete(this);
+		window.clearTimeout(this.gridTimer);
 		this.refreshGrid = null;
 		this.syncText = null;
 		this.modalEl.removeClass('cb-modal', 'cb-modal-income');

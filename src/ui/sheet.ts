@@ -1,10 +1,12 @@
 import { Modal, Platform, setIcon, type App } from 'obsidian';
 import { monthLabel, monthName, monthOf, shiftMonth, todayStr, weekdayHeader } from '../dates';
 import { getLocale, t } from '../i18n';
+import { animate, EASE_IN, EASE_OUT, motionOK, pulseText } from './motion';
 
 /** Base for every cashbook dialog: bottom sheet on mobile (.is-mobile), centered modal on desktop. */
 export class SheetModal extends Modal {
 	private detachKeyboardSync: (() => void) | null = null;
+	private closing = false;
 
 	constructor(
 		app: App,
@@ -93,11 +95,61 @@ export class SheetModal extends Modal {
 
 	protected renderSheet(_el: HTMLElement): void {}
 
+	/** Play the sheet out in reverse before the host tears the modal down. */
+	close(): void {
+		if (this.closing) return;
+		// Obsidian's phone host already plays its own spring close; stacking ours
+		// on top only adds delay. Desktop/tablet close instantly, so animate there.
+		const hostAnimates = (Platform as { isPhone?: boolean }).isPhone === true;
+		if (!motionOK() || !this.containerEl.isConnected || hostAnimates) {
+			super.close();
+			return;
+		}
+		this.closing = true;
+		const mobile = Platform.isMobile;
+		const duration = mobile ? 220 : 160;
+		this.containerEl.addClass('cb-sheet-closing');
+		const anims: Animation[] = [];
+		const frames: Keyframe[] = mobile
+			? [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }]
+			: [
+				{ opacity: 1, transform: 'scale(1) translateY(0)' },
+				{ opacity: 0, transform: 'scale(0.97) translateY(6px)' },
+			];
+		const sheet = animate(this.modalEl, frames, { duration, easing: EASE_IN, fill: 'forwards' });
+		if (sheet) anims.push(sheet);
+		const bg = this.containerEl.querySelector<HTMLElement>('.modal-bg');
+		if (bg) {
+			const fade = animate(bg, [{ opacity: 1 }, { opacity: 0 }], {
+				duration,
+				easing: 'linear',
+				fill: 'forwards',
+			});
+			if (fade) anims.push(fade);
+		}
+		let finished = false;
+		const finish = (): void => {
+			if (finished) return;
+			finished = true;
+			window.clearTimeout(fallback);
+			this.closing = false;
+			this.containerEl.removeClass('cb-sheet-closing');
+			super.close();
+		};
+		const fallback = window.setTimeout(finish, duration + 80);
+		if (anims.length === 0) finish();
+		else {
+			void Promise.all(anims.map((a) => a.finished.catch(() => undefined))).then(finish);
+		}
+	}
+
 	onClose(): void {
+		this.closing = false;
 		this.detachKeyboardSync?.();
 		this.detachKeyboardSync = null;
 		this.containerEl.style.removeProperty('--cb-keyboard-inset');
 		this.containerEl.removeClass('cb-sheet-lifted');
+		this.containerEl.removeClass('cb-sheet-closing');
 		this.modalEl.removeClass('cb-sheet');
 		this.containerEl.removeClass('cb-sheet-container');
 		this.contentEl.empty();
@@ -154,8 +206,12 @@ export class MonthPickerSheet extends SheetModal {
 					attr: { [attr]: value, type: 'button' },
 				});
 				item.addEventListener('click', () => {
-					col.scrollTop = idx * WHEEL_ITEM;
-					mark();
+					if (motionOK() && typeof col.scrollTo === 'function') {
+						col.scrollTo({ top: idx * WHEEL_ITEM, behavior: 'smooth' });
+					} else {
+						col.scrollTop = idx * WHEEL_ITEM;
+						mark();
+					}
 				});
 				return item;
 			});
@@ -185,6 +241,7 @@ export class MonthPickerSheet extends SheetModal {
 				Array.from({ length: count }, (_, i) => monthName(i + 1, locale)),
 				initial,
 			);
+			animate(monthCol, [{ opacity: 0.35 }, { opacity: 1 }], { duration: 180, easing: EASE_OUT });
 		};
 		fillMonths(monthCount, monthIdx);
 		fill(
@@ -252,9 +309,19 @@ export class MonthGridSheet extends SheetModal {
 		setIcon(next, 'chevron-right');
 		const grid = el.createDiv('cb-month-grid');
 
-		const render = (): void => {
+		const render = (dir = 0): void => {
 			const locale = getLocale();
-			title.textContent = locale === 'zh' ? shown + '年' : String(shown);
+			pulseText(title, locale === 'zh' ? shown + '年' : String(shown));
+			if (dir !== 0) {
+				animate(
+					grid,
+					[
+						{ opacity: 0.3, transform: `translateX(${dir * 14}px)` },
+						{ opacity: 1, transform: 'none' },
+					],
+					{ duration: 220, easing: EASE_OUT },
+				);
+			}
 			prev.setAttribute('aria-label', String(shown - 1));
 			next.setAttribute('aria-label', String(shown + 1));
 			prev.disabled = shown <= FIRST_YEAR;
@@ -279,11 +346,11 @@ export class MonthGridSheet extends SheetModal {
 		};
 		prev.addEventListener('click', () => {
 			shown--;
-			render();
+			render(-1);
 		});
 		next.addEventListener('click', () => {
 			shown++;
-			render();
+			render(1);
 		});
 		render();
 	}
@@ -318,8 +385,18 @@ export class DayPickerSheet extends SheetModal {
 		setIcon(next, 'chevron-right');
 		const grid = el.createDiv('cb-cal');
 
-		const render = (): void => {
-			title.textContent = monthLabel(shown, getLocale());
+		const render = (dir = 0): void => {
+			pulseText(title, monthLabel(shown, getLocale()));
+			if (dir !== 0) {
+				animate(
+					grid,
+					[
+						{ opacity: 0.3, transform: `translateX(${dir * 14}px)` },
+						{ opacity: 1, transform: 'none' },
+					],
+					{ duration: 220, easing: EASE_OUT },
+				);
+			}
 			prev.setAttribute('aria-label', shiftMonth(shown, -1));
 			next.setAttribute('aria-label', shiftMonth(shown, 1));
 			// No paging into future months; every day there would be disabled anyway.
@@ -349,11 +426,11 @@ export class DayPickerSheet extends SheetModal {
 		};
 		prev.addEventListener('click', () => {
 			shown = shiftMonth(shown, -1);
-			render();
+			render(-1);
 		});
 		next.addEventListener('click', () => {
 			shown = shiftMonth(shown, 1);
-			render();
+			render(1);
 		});
 		render();
 	}

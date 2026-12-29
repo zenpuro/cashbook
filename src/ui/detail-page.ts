@@ -109,13 +109,13 @@ export function renderDetailPage(container: HTMLElement, opts: DetailPageOpts): 
 
 	const sums = summarize(visible);
 	const summary = head.createDiv('cb-detail-summary');
-	const sum = (cls: string, label: string, value: string): void => {
+	const sum = (kind: 'expense' | 'income', cls: string, label: string, value: string): void => {
 		const ds = summary.createDiv('cb-ds');
 		ds.createDiv({ cls: 'cb-ds-label', text: label });
-		ds.createDiv({ cls: 'cb-ds-value ' + cls, text: value });
+		ds.createDiv({ cls: 'cb-ds-value ' + cls, text: value, attr: { 'data-cb-ds': kind } });
 	};
-	sum('cb-expense', t('总支出'), formatAmountGrouped(sums.expense));
-	sum('cb-income', t('总收入'), formatAmountGrouped(sums.income));
+	sum('expense', 'cb-expense', t('总支出'), formatAmountGrouped(sums.expense));
+	sum('income', 'cb-income', t('总收入'), formatAmountGrouped(sums.income));
 
 	if (visible.length === 0) {
 		const empty = container.createDiv('cb-empty');
