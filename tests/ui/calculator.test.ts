@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cents } from '../../src/model';
-import { evaluateExpression } from '../../src/ui/calculator';
+import { describeExpression, evaluateExpression, type InputDisplay } from '../../src/ui/calculator';
 
 describe('evaluateExpression: valid expressions', () => {
 	const cases: Array<[string, number]> = [
@@ -64,4 +64,129 @@ describe('evaluateExpression: invalid input', () => {
 			expect(evaluateExpression(expr)).toBeNull();
 		});
 	}
+});
+
+describe('describeExpression', () => {
+	it('empty state', () => {
+		expect(describeExpression('')).toEqual({
+			value: null,
+			preview: null,
+			pendingOp: null,
+			invalid: false,
+			tape: '',
+			hasOp: false,
+		});
+	});
+
+	it('single number has no tape and no pending operator', () => {
+		expect(describeExpression('12.5')).toEqual({
+			value: cents(1250),
+			preview: cents(1250),
+			pendingOp: null,
+			invalid: false,
+			tape: '',
+			hasOp: false,
+		});
+	});
+
+	it('trailing operator previews the left side and highlights the operator', () => {
+		const cases: Array<[string, InputDisplay['pendingOp'], string]> = [
+			['12+', 'add', '12 +'],
+			['12−', 'sub', '12 −'],
+			['12×', 'mul', '12 ×'],
+			['12÷', 'div', '12 ÷'],
+		];
+		for (const [expr, pendingOp, tape] of cases) {
+			expect(describeExpression(expr)).toEqual({
+				value: null,
+				preview: cents(1200),
+				pendingOp,
+				invalid: false,
+				tape,
+				hasOp: true,
+			});
+		}
+	});
+
+	it('completed expression evaluates with a spaced tape', () => {
+		expect(describeExpression('2+3×4')).toEqual({
+			value: cents(1400),
+			preview: cents(1400),
+			pendingOp: null,
+			invalid: false,
+			tape: '2 + 3 × 4',
+			hasOp: true,
+		});
+	});
+
+	it('chained operators with a trailing operator preview the prefix', () => {
+		expect(describeExpression('1+2×')).toEqual({
+			value: null,
+			preview: cents(300),
+			pendingOp: 'mul',
+			invalid: false,
+			tape: '1 + 2 ×',
+			hasOp: true,
+		});
+		expect(describeExpression('1+2+')).toEqual({
+			value: null,
+			preview: cents(300),
+			pendingOp: 'add',
+			invalid: false,
+			tape: '1 + 2 +',
+			hasOp: true,
+		});
+	});
+
+	it('divide by zero is invalid with a tape', () => {
+		expect(describeExpression('5÷0')).toEqual({
+			value: null,
+			preview: null,
+			pendingOp: null,
+			invalid: true,
+			tape: '5 ÷ 0',
+			hasOp: true,
+		});
+	});
+
+	it('divide by zero with a trailing operator stays invalid and pending', () => {
+		expect(describeExpression('5÷0+')).toEqual({
+			value: null,
+			preview: null,
+			pendingOp: 'add',
+			invalid: true,
+			tape: '5 ÷ 0 +',
+			hasOp: true,
+		});
+	});
+
+	it('zero preview is valid and not pending', () => {
+		expect(describeExpression('5−5')).toEqual({
+			value: cents(0),
+			preview: cents(0),
+			pendingOp: null,
+			invalid: false,
+			tape: '5 − 5',
+			hasOp: true,
+		});
+		expect(describeExpression('0')).toEqual({
+			value: cents(0),
+			preview: cents(0),
+			pendingOp: null,
+			invalid: false,
+			tape: '',
+			hasOp: false,
+		});
+	});
+
+	it('normalizes whitespace around operators in the tape', () => {
+		expect(describeExpression('  1  +   2 ×  3 ')).toEqual({
+			value: cents(700),
+			preview: cents(700),
+			pendingOp: null,
+			invalid: false,
+			tape: '1 + 2 × 3',
+			hasOp: true,
+		});
+	});
 });

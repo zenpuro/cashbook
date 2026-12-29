@@ -4,7 +4,7 @@ import { formatAmount, formatAmountGrouped } from '../data/amount';
 import { dayLabel, isValidDay, nowTimeStr, todayStr } from '../dates';
 import { getLocale, t } from '../i18n';
 import { cents, kindOf, type Category, type Kind, type Txn, type TxnLocation } from '../model';
-import { evaluateExpression } from './calculator';
+import { describeExpression, evaluateExpression } from './calculator';
 import { categoryDisplay } from './detail-page';
 import { animate, EASE_OUT, motionOK } from './motion';
 import { categoryColor } from './palette';
@@ -74,6 +74,7 @@ export class AddModal extends SheetModal {
 	private refreshGrid: ((animateSwitch?: boolean) => void) | null = null;
 	private syncText: (() => void) | null = null;
 	private gridTimer = 0;
+	private holdTimer = 0;
 
 	constructor(
 		private host: CashbookHost,
@@ -161,12 +162,22 @@ export class AddModal extends SheetModal {
 		});
 
 		const amountBox = contentEl.createDiv('cb-amount-box');
+		const tapeEl = mobile
+			? amountBox.createDiv({
+				cls: 'cb-tape',
+				attr: { 'data-cb-tape': '', 'aria-hidden': 'true' },
+			})
+			: null;
+		const tapeTextEl = tapeEl?.createSpan('cb-tape-text') ?? null;
+		const tapeCaretEl = tapeEl?.createSpan('cb-tape-caret') ?? null;
+		if (tapeCaretEl) tapeCaretEl.hidden = true;
 		const amountEl = mobile ? amountBox.createDiv({ cls: 'cb-amount', attr: { 'data-cb-amount': '' } }) : null;
+		const opBtns = new Map<string, HTMLButtonElement>();
 		let confirmBtn: HTMLButtonElement;
 		const refreshAmount = (): void => {
-			const value = evaluateExpression(expr);
+			const d = describeExpression(expr);
 			if (amountEl) {
-				const next = value !== null ? formatAmountGrouped(value) : expr === '' ? '0.00' : expr;
+				const next = expr === '' ? '0.00' : d.invalid ? '—' : d.preview !== null ? formatAmountGrouped(d.preview) : expr;
 				const changed = amountEl.textContent !== next;
 				amountEl.textContent = next;
 				if (changed && motionOK()) {
@@ -179,11 +190,18 @@ export class AddModal extends SheetModal {
 						{ duration: 140, easing: EASE_OUT },
 					);
 				}
-				amountEl.toggleClass('is-zero', expr === '');
+				amountEl.toggleClass('is-zero', expr === '' || (d.preview !== null && d.preview === 0 && !d.invalid));
+				amountEl.toggleClass('is-error', d.invalid);
 				amountEl.toggleClass('cb-expense', kind === 'expense');
 				amountEl.toggleClass('cb-income', kind === 'income');
 			}
-			confirmBtn.disabled = saving || value === null || value <= 0;
+			if (tapeEl && tapeTextEl && tapeCaretEl) {
+				tapeEl.toggleClass('is-on', d.hasOp);
+				tapeTextEl.textContent = d.tape;
+				tapeCaretEl.hidden = d.pendingOp === null;
+			}
+			for (const [key, btn] of opBtns) btn.toggleClass('is-pending', key === d.pendingOp);
+			confirmBtn.disabled = saving || d.value === null || d.value <= 0;
 		};
 		if (!mobile) {
 			const input = amountBox.createEl('input', {
@@ -341,17 +359,38 @@ export class AddModal extends SheetModal {
 				['1', '1'], ['2', '2'], ['3', '3'], ['mul', '×'],
 				['.', '.'], ['0', '0'], ['sub', '−'], ['add', '+'],
 			];
+			let backLongPress = false;
 			for (const [key, label] of keys) {
 				const btn = keypad.createEl('button', {
 					cls: 'cb-key',
 					text: label,
 					attr: { 'data-cb-key': key, type: 'button' },
 				});
+				if (key in OP_SYMBOL) opBtns.set(key, btn);
 				if (key === 'back') {
 					setIcon(btn, 'delete');
 					btn.setAttribute('aria-label', t('退格'));
+					btn.addEventListener('pointerdown', () => {
+						backLongPress = false;
+						window.clearTimeout(this.holdTimer);
+						this.holdTimer = window.setTimeout(() => {
+							expr = '';
+							replaceEntry = false;
+							refreshAmount();
+							disarm();
+							backLongPress = true;
+						}, 520);
+					});
+					const cancelHold = (): void => window.clearTimeout(this.holdTimer);
+					btn.addEventListener('pointerup', cancelHold);
+					btn.addEventListener('pointerleave', cancelHold);
+					btn.addEventListener('pointercancel', cancelHold);
 				}
 				btn.addEventListener('click', () => {
+					if (key === 'back' && backLongPress) {
+						backLongPress = false;
+						return;
+					}
 					if (replaceEntry) {
 						if (/^[0-9.]$/.test(key)) expr = '';
 						replaceEntry = false;
@@ -436,6 +475,7 @@ export class AddModal extends SheetModal {
 	onClose(): void {
 		openModals.delete(this);
 		window.clearTimeout(this.gridTimer);
+		window.clearTimeout(this.holdTimer);
 		this.refreshGrid = null;
 		this.syncText = null;
 		this.modalEl.removeClass('cb-modal', 'cb-modal-income');

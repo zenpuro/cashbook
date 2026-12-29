@@ -66,3 +66,34 @@ export function evaluateExpression(expr: string): Cents | null {
 	const rounded = Math.round(total);
 	return Number.isSafeInteger(rounded) ? cents(rounded) : null;
 }
+
+export type InputDisplay = {
+	value: Cents | null;
+	preview: Cents | null;
+	pendingOp: 'add' | 'sub' | 'mul' | 'div' | null;
+	invalid: boolean;
+	tape: string;
+	hasOp: boolean;
+};
+
+const PENDING_OP: Record<string, InputDisplay['pendingOp']> = {
+	'+': 'add',
+	'−': 'sub',
+	'×': 'mul',
+	'÷': 'div',
+};
+
+export function describeExpression(expr: string): InputDisplay {
+	const value = evaluateExpression(expr);
+	const pendingOp = PENDING_OP[expr.slice(-1)] ?? null;
+	const preview = value ?? (pendingOp ? evaluateExpression(expr.slice(0, -1)) : null);
+	const invalid = expr !== '' && preview === null;
+	const hasOp = /[+−×÷]/.test(expr);
+	const tape = hasOp
+		? expr
+			.replace(/\s+/g, ' ')
+			.replace(/\s*([+−×÷])\s*/g, ' $1 ')
+			.trim()
+		: '';
+	return { value, preview, pendingOp, invalid, tape, hasOp };
+}

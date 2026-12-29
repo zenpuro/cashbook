@@ -1197,8 +1197,9 @@
 
 .cb-amount-box {
 	display: flex;
-	align-items: center;
-	gap: 10px;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 0;
 	background: var(--cb-card-2);
 	border-radius: var(--cb-r-md);
 	padding: 14px 18px;
@@ -1210,10 +1211,47 @@
 	margin-bottom: 10px;
 }
 
+.cb-tape {
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 3px;
+	min-height: 16px;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--cb-ink-3);
+	white-space: nowrap;
+	overflow: hidden;
+	max-width: 100%;
+	opacity: 0;
+	transition: opacity 140ms var(--cb-ease-out);
+}
+
+.cb-tape.is-on {
+	opacity: 1;
+}
+
+.cb-tape-text {
+	flex: none;
+}
+
+.cb-tape-caret {
+	flex: none;
+	width: 2px;
+	height: 12px;
+	border-radius: 1px;
+	background: currentColor;
+	animation: cb-tape-blink 1.05s steps(2, start) infinite;
+}
+
+.cb-tape-caret[hidden] {
+	display: none;
+}
+
 .is-mobile .cb-modal .cb-amount {
-	font-size: 30px;
-	line-height: 38px;
-	min-height: 38px;
+	font-size: 34px;
+	line-height: 46px;
+	min-height: 46px;
 }
 
 .cb-modal .cb-amount {
@@ -1235,6 +1273,10 @@
 
 .cb-modal .cb-amount.is-zero {
 	color: var(--cb-ink-3);
+}
+
+.cb-modal .cb-amount.is-error {
+	color: var(--cb-danger);
 }
 
 /* The desktop input IS the amount display; .cb-modal prefix outranks the
@@ -1400,6 +1442,8 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	user-select: none;
+	-webkit-touch-callout: none;
 	transition: background-color 110ms var(--cb-ease-out), transform 110ms var(--cb-ease-out);
 }
 
@@ -1422,6 +1466,11 @@
 .cb-modal .cb-key[data-cb-key='mul']:active,
 .cb-modal .cb-key[data-cb-key='div']:active {
 	background: color-mix(in srgb, var(--cb-accent) 26%, transparent);
+}
+
+.cb-modal .cb-key.is-pending {
+	background: var(--cb-accent);
+	color: var(--cb-accent-ink);
 }
 
 .cb-modal .cb-key[data-cb-key='back'] {
@@ -1590,6 +1639,17 @@
 @keyframes cb-arm {
 	50% {
 		transform: scale(1.04);
+	}
+}
+
+@keyframes cb-tape-blink {
+	0%,
+	50% {
+		opacity: 1;
+	}
+	50.01%,
+	100% {
+		opacity: 0;
 	}
 }
 
