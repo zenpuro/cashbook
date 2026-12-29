@@ -94,9 +94,10 @@
 }
 
 /* Obsidian mobile floats .mobile-navbar / .mobile-toolbar over the view bottom;
-   view.ts measures them into --cb-bottom-inset so the FAB stays reachable. */
+   view.ts measures them into --cb-bottom-inset so the FAB stays reachable.
+   The host's --view-bottom-spacing is a floor for first paint before measurement. */
 .is-mobile .cb-view {
-	padding-bottom: var(--cb-bottom-inset, 0px);
+	padding-bottom: max(var(--cb-bottom-inset, 0px), var(--view-bottom-spacing, 0px));
 }
 
 .cb-income {
@@ -918,7 +919,7 @@
 }
 
 .is-mobile .cb-view .cb-fab {
-	bottom: calc(16px + var(--cb-bottom-inset, 0px));
+	bottom: calc(16px + max(var(--cb-bottom-inset, 0px), var(--view-bottom-spacing, 0px)));
 }
 
 .cb-view .cb-fab:active {

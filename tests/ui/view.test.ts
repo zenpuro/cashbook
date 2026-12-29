@@ -583,6 +583,70 @@ describe('CashbookView: donut layout', () => {
 		expect(q(view.containerEl, '.cb-donut').classList.contains('cb-donut-wide')).toBe(true);
 	});
 
+	it('orders dense left callouts by arc with 7-unit spacing', async () => {
+		const { host, store } = makeHost();
+		const amounts: Array<[string, number]> = [
+			['购物', 2963],
+			['餐饮', 275],
+			['交通', 198],
+			['服饰', 61],
+			['通讯', 19],
+		];
+		for (const [category, amount] of amounts) {
+			await store.addTxn(LEDGER, txn({ category, amount: cents(-amount), note: '' }));
+		}
+		const view = await makeView(host);
+		const callout = (name: string) => q(view.containerEl, `[data-cb-callout="${name}"]`);
+		expect(callout('购物').textContent).toBe('购物 84.27%');
+		expect(callout('餐饮').textContent).toBe('餐饮 7.82%');
+		expect(callout('交通').textContent).toBe('交通 5.63%');
+		expect(callout('服饰').textContent).toBe('服饰 1.73%');
+		expect(callout('通讯').textContent).toBe('通讯 0.54%');
+		expect(callout('通讯').getAttribute('x')).toBe('27');
+		expect(callout('通讯').getAttribute('y')).toBe('3.5');
+		expect(callout('服饰').getAttribute('y')).toBe('10.5');
+		expect(callout('交通').getAttribute('y')).toBe('17.5');
+		expect(callout('餐饮').getAttribute('y')).toBe('24.5');
+		expect(callout('购物').getAttribute('x')).toBe('81');
+		expect(callout('购物').getAttribute('y')).toBe('42.5');
+	});
+
+	it('keeps dense callouts bounded, spaced >= 7, capped at six with matching leaders', async () => {
+		const { host, store } = makeHost();
+		const amounts: Array<[string, number]> = [
+			['购物', 8400],
+			['餐饮', 780],
+			['交通', 560],
+			['服饰', 175],
+			['通讯', 55],
+			['教育', 20],
+			['娱乐', 10],
+		];
+		for (const [category, amount] of amounts) {
+			await store.addTxn(LEDGER, txn({ category, amount: cents(-amount), note: '' }));
+		}
+		const view = await makeView(host);
+		const callouts = [...view.containerEl.querySelectorAll<SVGTextElement>('[data-cb-callout]')];
+		expect(callouts).toHaveLength(6);
+		expect(view.containerEl.querySelectorAll('.cb-donut-callout-line')).toHaveLength(callouts.length);
+		const sides = new Map<string, number[]>();
+		for (const el of callouts) {
+			const x = Number(el.getAttribute('x'));
+			const y = Number(el.getAttribute('y'));
+			expect(y).toBeGreaterThanOrEqual(3.5);
+			expect(y).toBeLessThanOrEqual(42.5);
+			const key = x < 54 ? 'left' : 'right';
+			sides.set(key, [...(sides.get(key) ?? []), y]);
+		}
+		expect(sides.get('left')?.length).toBeGreaterThanOrEqual(4);
+		for (const ys of sides.values()) {
+			ys.sort((a, b) => a - b);
+			for (let i = 1; i < ys.length; i++) {
+				expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(7);
+			}
+		}
+	});
+
 	it('mobile: same callout layout as desktop, no center text or bar percentages', async () => {
 		Platform.isMobile = true;
 		const { host, store } = makeHost();
