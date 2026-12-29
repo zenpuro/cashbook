@@ -43,15 +43,16 @@ function card(parent: HTMLElement, key: string, label: string, value: string, co
 /** r chosen so the circumference is 100: dash values are percentages directly. */
 const DONUT_R = '15.91549431';
 
-/* Callout geometry (both platforms): the wider viewBox leaves label room on
-   both sides of the ring. Leader lines run radial (just outside the stroke)
-   then bend horizontally toward the label. */
 const CX = 54;
 const CY = 23;
 const CALLOUT_MAX = 6;
-const CALLOUT_GAP = 4.4;
+const CALLOUT_GAP = 7.0;
 const CALLOUT_TOP = 3.5;
 const CALLOUT_BOTTOM = 42.5;
+const CALLOUT_START_R = 19.6;
+const CALLOUT_ANCHOR_R = 22.6;
+const CALLOUT_TRUNK_DX = 24;
+const CALLOUT_LABEL_DX = 27;
 
 interface Callout {
 	name: string;
@@ -84,20 +85,21 @@ function appendCallouts(
 		const side: 1 | -1 = sx >= 0 ? 1 : -1;
 		const disp = categoryDisplay(p.key, categories);
 		const label = disp.label.length > 6 ? disp.label.slice(0, 5) + '…' : disp.label;
-		const y = Math.min(CALLOUT_BOTTOM, Math.max(CALLOUT_TOP, CY + sy * 22.6));
+		const anchorY = CY + sy * CALLOUT_ANCHOR_R;
+		const y = Math.min(CALLOUT_BOTTOM, Math.max(CALLOUT_TOP, anchorY));
 		(side === 1 ? right : left).push({
 			name: p.name,
 			text: label + ' ' + pct.toFixed(2) + '%',
 			side,
-			p1x: CX + sx * 19.6,
-			p1y: CY + sy * 19.6,
-			p2x: CX + sx * 22.6,
-			p2y: CY + sy * 22.6,
+			p1x: CX + sx * CALLOUT_START_R,
+			p1y: CY + sy * CALLOUT_START_R,
+			p2x: CX + sx * CALLOUT_ANCHOR_R,
+			p2y: anchorY,
 			y,
 		});
 	}
 	for (const list of [left, right]) {
-		list.sort((a, b) => a.y - b.y);
+		list.sort((a, b) => a.p2y - b.p2y);
 		for (let i = 1; i < list.length; i++) list[i].y = Math.max(list[i].y, list[i - 1].y + CALLOUT_GAP);
 		const overflow = list.length > 0 ? list[list.length - 1].y - CALLOUT_BOTTOM : 0;
 		if (overflow > 0) for (const c of list) c.y -= overflow;
@@ -105,13 +107,13 @@ function appendCallouts(
 		for (const c of list) {
 			svg.appendChild(
 				svgEl('polyline', {
-					points: `${c.p1x},${c.p1y} ${c.p2x},${c.p2y} ${CX + c.side * 26},${c.y}`,
+					points: `${c.p1x},${c.p1y} ${c.p2x},${c.p2y} ${CX + c.side * CALLOUT_TRUNK_DX},${c.p2y} ${CX + c.side * CALLOUT_TRUNK_DX},${c.y} ${CX + c.side * CALLOUT_LABEL_DX},${c.y}`,
 					fill: 'none', stroke: 'var(--cb-ink-3)', 'stroke-opacity': '0.6', 'stroke-width': '0.45',
 					class: 'cb-donut-callout-line',
 				}),
 			);
 			const text = svgEl('text', {
-				x: String(CX + c.side * 27), y: String(c.y),
+				x: String(CX + c.side * CALLOUT_LABEL_DX), y: String(c.y),
 				'text-anchor': c.side === 1 ? 'start' : 'end', 'dominant-baseline': 'central',
 				'font-size': '2.8', fill: 'var(--cb-ink-2)',
 				class: 'cb-donut-callout', 'data-cb-callout': c.name,
