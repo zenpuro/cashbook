@@ -12,7 +12,7 @@ Patch for fixes, minor for features, major for breaking changes.
 
 ## 2. Write the notes
 
-Write English notes to `D:/repo/home/temp/cashbook-release-notes-x.y.z.md`.
+Write English notes to `temp/cashbook-release-notes-x.y.z.md` (inside the repo; `temp/` is gitignored).
 
 ```bash
 git log <previous-tag>..HEAD --oneline
@@ -23,7 +23,7 @@ Use a short intro and `**Added**`, `**Changed**`, or `**Fixed**` sections. End w
 ## 3. Run the driver
 
 ```bash
-node .agents/skills/release-cashbook/harness/release.mjs --version x.y.z --notes D:/repo/home/temp/cashbook-release-notes-x.y.z.md
+node .agents/skills/release-cashbook/harness/release.mjs --version x.y.z --notes temp/cashbook-release-notes-x.y.z.md
 ```
 
 `--dry-run` runs preflight and prints the plan without changing anything. `--skip-community` stops after publish. `verify --version x.y.z` is read-only.
@@ -34,11 +34,11 @@ On any nonzero exit the harness prints `exit N — <next action>` on stderr; fol
 
 ## Network retries
 
-Direct connections to github.com hang on this machine; git reaches GitHub through the global proxy config. When calling `gh` manually, retry up to three times with a four-second wait. Do not change proxy settings permanently.
+The driver retries its own `gh` and git network calls. When calling `gh` manually, retry up to three times with a four-second wait; never change proxy settings permanently.
 
 ## Profile and safety
 
-- The profile is `%LOCALAPPDATA%\obsidian-community-profile`. Override with `OBSIDIAN_COMMUNITY_PROFILE`.
+- The profile sits in the user's local state dir (`obsidian-community-profile`). Override with `OBSIDIAN_COMMUNITY_PROFILE` or `communityProfile` in the gitignored `.cashbook.local.json` at the repo root. Browser lookup checks `CHROME_PATH` then `chromePath` in that file, then common platform install paths.
 - The profile holds the Obsidian session. Keep it outside every repository. Never commit, copy, or inspect its cookie files.
 - Keep the Chrome window open between `check` runs so the session and the debugging port persist.
 

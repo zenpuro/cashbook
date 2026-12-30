@@ -3,11 +3,13 @@
 // Isolation: dedicated --user-data-dir profile + pre-registered vault, so the
 // user's running Obsidian and real vaults are never touched.
 // Usage: node live.mjs <up [--desktop]|doctor|mode <mobile|desktop>|eval <js>|eval-settings <js>|shot <name> [--settings]|prove|down|clean>
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localConfig } from '../../local-config.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../../..');
@@ -18,12 +20,47 @@ const shots = path.join(out, 'shots');
 const stateFile = path.join(out, 'state.json');
 const vaultId = 'cb00000000000001';
 
-const exe = [
-	process.env.OBSIDIAN_EXE,
-	'D:/software/Obsidian/Obsidian.exe',
-	path.join(process.env.LOCALAPPDATA ?? '', 'Obsidian/Obsidian.exe'),
-	path.join(process.env.LOCALAPPDATA ?? '', 'Programs/Obsidian/Obsidian.exe'),
-].find((p) => p && fs.existsSync(p));
+const isFile = (p) => {
+	try {
+		return fs.statSync(p).isFile();
+	} catch {
+		return false;
+	}
+};
+
+function findObsidian() {
+	const home = os.homedir();
+	const onPath = (process.env.PATH ?? '')
+		.split(path.delimiter)
+		.filter(Boolean)
+		.map((dir) => path.join(dir, process.platform === 'win32' ? 'Obsidian.exe' : 'obsidian'));
+	const candidates = [
+		process.env.OBSIDIAN_EXE,
+		localConfig().obsidianExe,
+		...(process.platform === 'win32'
+			? [
+				process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Obsidian/Obsidian.exe'),
+				process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs/Obsidian/Obsidian.exe'),
+				path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Obsidian/Obsidian.exe'),
+				path.join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Obsidian/Obsidian.exe'),
+			]
+			: process.platform === 'darwin'
+				? [
+					'/Applications/Obsidian.app/Contents/MacOS/Obsidian',
+					path.join(home, 'Applications/Obsidian.app/Contents/MacOS/Obsidian'),
+				]
+				: [
+					'/usr/bin/obsidian',
+					'/usr/local/bin/obsidian',
+					'/opt/Obsidian/obsidian',
+					path.join(home, '.local/bin/obsidian'),
+				]),
+		...onPath,
+	];
+	return candidates.filter(Boolean).find(isFile);
+}
+
+const exe = findObsidian();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const metrics = (mode) => mode === 'mobile'
@@ -192,21 +229,38 @@ async function up(desktop) {
 		console.log('already up', JSON.stringify(existing));
 		return existing;
 	}
-	if (!exe) throw new Error('Obsidian.exe not found; set OBSIDIAN_EXE');
+	if (!exe) throw new Error('Obsidian not found; set OBSIDIAN_EXE or "obsidianExe" in .cashbook.local.json');
 	if (!fs.existsSync(path.join(repo, 'main.js'))) throw new Error('main.js missing; run npm run build first');
 	seedVault();
 	fs.mkdirSync(shots, { recursive: true });
 	const portFile = path.join(profile, 'DevToolsActivePort');
 	fs.rmSync(portFile, { force: true });
-	// Launch via WMI so Obsidian is not a child of this shell: agent harnesses
-	// often kill their process tree when a command ends, which would take the
-	// instance down between `up` and `eval`/`shot`.
-	const cmdline = `"${path.win32.resolve(exe)}" --user-data-dir="${path.win32.resolve(profile)}" --remote-debugging-port=0`;
-	const ps = `(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='${cmdline.replace(/'/g, "''")}'}).ProcessId`;
-	const pid = Number(execFileSync('powershell', ['-NoProfile', '-Command', ps]).toString().trim());
-	if (!pid) throw new Error('WMI launch failed');
+	// Launch detached from this shell: agent harnesses often kill their process
+	// tree when a command ends, which would take the instance down between `up`
+	// and `eval`/`shot`.
+	let pid = 0;
+	if (process.platform === 'win32') {
+		// WMI launcher on Windows, where detached spawn still lands in the shell's job.
+		const cmdline = `"${path.win32.resolve(exe)}" --user-data-dir="${path.win32.resolve(profile)}" --remote-debugging-port=0`;
+		const ps = `(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='${cmdline.replace(/'/g, "''")}'}).ProcessId`;
+		pid = Number(execFileSync('powershell', ['-NoProfile', '-Command', ps]).toString().trim());
+		if (!pid) throw new Error('WMI launch failed');
+	} else {
+		const child = spawn(
+			exe,
+			[`--user-data-dir=${path.resolve(profile)}`, '--remote-debugging-port=0'],
+			{ detached: true, stdio: 'ignore' },
+		);
+		child.unref();
+		pid = child.pid;
+	}
 	const proc = { pid };
-	const kill = () => { try { execFileSync('taskkill', ['/T', '/F', '/PID', String(proc.pid)]); } catch { /* already gone */ } };
+	const kill = () => {
+		try {
+			if (process.platform === 'win32') execFileSync('taskkill', ['/T', '/F', '/PID', String(proc.pid)]);
+			else process.kill(-proc.pid, 'SIGTERM');
+		} catch { /* already gone */ }
+	};
 	try {
 		let port = 0;
 		for (let i = 0; i < 300 && !port; i++) {
@@ -476,7 +530,8 @@ async function prove() {
 function down() {
 	const s = readState();
 	if (s) {
-		execFileSync('taskkill', ['/T', '/F', '/PID', String(s.pid)]);
+		if (process.platform === 'win32') execFileSync('taskkill', ['/T', '/F', '/PID', String(s.pid)]);
+		else process.kill(-s.pid, 'SIGTERM');
 		console.log('killed pid', s.pid);
 	}
 	fs.rmSync(stateFile, { force: true });

@@ -4,7 +4,7 @@ Read the matching feature recipe after this index; the harness is documented in 
 
 ## Baseline preconditions
 
-- From the repo root `D:/repo/zenpuro/cashbook`: `npm run build`, then `node .agents/skills/verify-cashbook/harness/live.mjs up` (mobile 390x844 at 2x by default; `--desktop` for desktop).
+- From the repo root: `npm run build`, then `node .agents/skills/verify-cashbook/harness/live.mjs up` (mobile 390x844 at 2x by default; `--desktop` for desktop).
 - Seed, written by the first `up` into `<vault>/Cashbook/默认账本/YYYY-MM.md`, all today: 餐饮 −14.86 (09:12), 交通 −18.80 (12:30), 工资 +8000.00 (10:00), 咖啡 −9.90 (15:20). The vault locale is `zh` (`up` writes `{"locale":"zh"}` when `data.json` is absent); recipes with Chinese labels/selectors assume it.
 - `prove` runs both surfaces and appends one 餐饮 −12.50 line per leg (two lines total, expense +25.00). Recipes asserting exact totals read the file on disk first, or start from `clean` + `up`.
 

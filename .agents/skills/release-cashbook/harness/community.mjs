@@ -6,22 +6,53 @@
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { localConfig } from '../../local-config.mjs';
 
+const config = localConfig();
 const PORT = Number(process.env.OBSIDIAN_COMMUNITY_PORT || 9223);
 const PROFILE =
 	process.env.OBSIDIAN_COMMUNITY_PROFILE ||
-	path.join(process.env.LOCALAPPDATA || process.env.HOME || '.', 'obsidian-community-profile');
+	config.communityProfile ||
+	path.join(process.env.LOCALAPPDATA || os.homedir(), 'obsidian-community-profile');
 const ACCOUNT_URL = 'https://community.obsidian.md/account/plugins/cashbook';
 
-const CHROME_CANDIDATES = [
-	process.env.CHROME_PATH,
-	'C:/Program Files/Google/Chrome/Application/chrome.exe',
-	'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-	'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-	'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-].filter(Boolean);
+function chromeCandidates() {
+	const home = os.homedir();
+	const platformDefaults =
+		process.platform === 'win32'
+			? [
+					path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Google/Chrome/Application/chrome.exe'),
+					path.join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Google/Chrome/Application/chrome.exe'),
+					process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'),
+					path.join(
+						process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)',
+						'Microsoft/Edge/Application/msedge.exe',
+					),
+					path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Microsoft/Edge/Application/msedge.exe'),
+				]
+			: process.platform === 'darwin'
+				? [
+						'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+						path.join(home, 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
+						'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+						'/Applications/Chromium.app/Contents/MacOS/Chromium',
+					]
+				: [];
+	const pathNames =
+		process.platform === 'win32'
+			? []
+			: ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'];
+	const pathDirs = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+	return [
+		process.env.CHROME_PATH,
+		config.chromePath,
+		...platformDefaults,
+		...pathDirs.flatMap((dir) => pathNames.map((name) => path.join(dir, name))),
+	].filter(Boolean);
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -64,8 +95,14 @@ async function communityTarget() {
 }
 
 function chromePath() {
-	const found = CHROME_CANDIDATES.find((p) => fs.existsSync(p));
-	if (!found) throw new Error('Chrome not found. Set CHROME_PATH.');
+	const found = chromeCandidates().find((p) => {
+		try {
+			return fs.statSync(p).isFile();
+		} catch {
+			return false;
+		}
+	});
+	if (!found) throw new Error('Chrome/Edge not found. Set CHROME_PATH or "chromePath" in .cashbook.local.json.');
 	return found;
 }
 

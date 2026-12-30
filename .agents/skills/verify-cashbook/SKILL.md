@@ -9,12 +9,14 @@ The harness launches real Obsidian with an isolated `--user-data-dir` profile an
 
 ## Launch
 
-From the repo root (`D:/repo/zenpuro/cashbook`):
+From the repo root:
 
 ```bash
 npm run build
 node .agents/skills/verify-cashbook/harness/live.mjs up
 ```
+
+The harness finds the Obsidian binary on common install paths; override with `OBSIDIAN_EXE` or `obsidianExe` in the gitignored `.cashbook.local.json` at the repo root. `vault` in that file points `npm run sync-vault` at your real vault (or set `CASHBOOK_VERIFY_VAULT`).
 
 Default is mobile (390x844 at 2x); add `--desktop` for 1280x800. The instance persists across commands; `mode <mobile|desktop>` hot-switches the surface. Teardown `down`; `clean` also removes the profile and vault.
 
