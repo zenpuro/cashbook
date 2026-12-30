@@ -1,7 +1,7 @@
 import { normalizePath, TFile, type App, type EventRef, type TAbstractFile } from 'obsidian';
-import type { DataStore } from '../contracts';
+import type { LedgerStore } from '../contracts';
 import { isValidDay, isValidMonth, monthOf } from '../dates';
-import type { CashbookSettings, Category, LocatedTxn, Txn, TxnLocation } from '../model';
+import { ledgerNameProblem, type CashbookSettings, type Category, type LocatedTxn, type Txn, type TxnLocation } from '../model';
 import { insertTxnLine, parseMonth, removeTxnLine, replaceCategoryName, replaceTxnLine } from './codec';
 
 interface CacheEntry {
@@ -9,7 +9,7 @@ interface CacheEntry {
 	txns: LocatedTxn[];
 }
 
-export class CashbookStore implements DataStore {
+export class CashbookStore implements LedgerStore {
 	/** Handed to main.ts for registerEvent; attach() owns no lifecycle. */
 	eventRefs: EventRef[] = [];
 	private cache = new Map<string, CacheEntry>();
@@ -115,7 +115,7 @@ export class CashbookStore implements DataStore {
 
 	async createLedger(name: string): Promise<string> {
 		const id = name.trim();
-		if (!id || id === '.' || id === '..' || /[\\/]/.test(id)) {
+		if (ledgerNameProblem(id)) {
 			throw new Error('Invalid ledger name: ' + name);
 		}
 		if (this.getSettings().ledgers.includes(id) || this.app.vault.getAbstractFileByPath(this.ledgerDir(id))) {
@@ -128,7 +128,7 @@ export class CashbookStore implements DataStore {
 	/** Same validation as createLedger; same name is a noop. Missing old folder just creates the new one. */
 	async renameLedger(old: string, next: string): Promise<string> {
 		const id = next.trim();
-		if (!id || id === '.' || id === '..' || /[\\/]/.test(id)) {
+		if (ledgerNameProblem(id)) {
 			throw new Error('Invalid ledger name: ' + next);
 		}
 		if (id === old) return id;

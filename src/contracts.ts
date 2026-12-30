@@ -1,7 +1,7 @@
 /** Module boundaries. main.ts implements CashbookHost; UI and settings code
  * depend only on these interfaces, never on the concrete plugin. */
 import type { App } from 'obsidian';
-import type { CashbookSettings, Kind, LocatedTxn, Txn, TxnLocation } from './model';
+import type { CashbookSettings, Category, Kind, LocatedTxn, Txn, TxnLocation } from './model';
 
 export interface DataStore {
 	/** All transactions of one month, in file order. Empty when no file. */
@@ -16,10 +16,23 @@ export interface DataStore {
 	subscribe(listener: () => void): () => void;
 }
 
+export interface LedgerStore extends DataStore {
+	ensureLedger(ledger: string): Promise<void>;
+	createLedger(name: string): Promise<string>;
+	renameLedger(old: string, next: string): Promise<string>;
+	deleteLedger(ledger: string): Promise<void>;
+	migrateRoot(newDir: string): Promise<void>;
+	renameCategory(
+		ledger: string,
+		category: Pick<Category, 'id' | 'name' | 'nameEn'>,
+		nextName: string,
+	): Promise<void>;
+}
+
 export interface CashbookHost {
 	app: App;
 	settings: CashbookSettings;
-	store: DataStore;
+	store: LedgerStore;
 	saveSettings(): Promise<void>;
 	/** Open the entry modal, optionally prefilled (edit / re-entry). */
 	openAddModal(prefill?: Partial<Txn> & { kind?: Kind; loc?: TxnLocation }): void;

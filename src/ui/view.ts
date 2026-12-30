@@ -10,7 +10,12 @@ import { renderStatsPage, type ArcState } from './stats-page';
 
 export const VIEW_TYPE_CASHBOOK = 'cashbook-view';
 
-type Tab = 'stats' | 'detail';
+const TABS = [
+	{ id: 'stats', icon: 'pie-chart', label: '统计' },
+	{ id: 'detail', icon: 'list', label: '明细' },
+] as const;
+
+type Tab = (typeof TABS)[number]['id'];
 
 /** Obsidian's public typings omit app.setting; the runtime API ships on desktop and mobile. */
 function openSettings(app: App): void {
@@ -191,16 +196,15 @@ export class CashbookView extends ItemView {
 		shell.monthText.textContent = monthLabel(this.month, getLocale());
 
 		// Tabs
-		for (const tab of ['stats', 'detail'] as const) {
-			const btn = shell.tabBtns.get(tab);
+		for (const tab of TABS) {
+			const btn = shell.tabBtns.get(tab.id);
 			if (!btn) continue;
-			btn.toggleClass('is-active', this.tab === tab);
-			btn.setAttribute('aria-selected', String(this.tab === tab));
-			const label = shell.tabLabels.get(tab);
-			if (label) label.textContent = tab === 'stats' ? t('统计') : t('明细');
-			const icon = shell.tabIcons.get(tab);
-			const iconName = tab === 'stats' ? 'pie-chart' : 'list';
-			if (icon && icon.getAttribute('data-icon') !== iconName) setIcon(icon, iconName);
+			btn.toggleClass('is-active', this.tab === tab.id);
+			btn.setAttribute('aria-selected', String(this.tab === tab.id));
+			const label = shell.tabLabels.get(tab.id);
+			if (label) label.textContent = t(tab.label);
+			const icon = shell.tabIcons.get(tab.id);
+			if (icon && icon.getAttribute('data-icon') !== tab.icon) setIcon(icon, tab.icon);
 		}
 
 		const prev = this.prevState;
@@ -371,23 +375,23 @@ export class CashbookView extends ItemView {
 		const tabBtns = new Map<Tab, HTMLButtonElement>();
 		const tabLabels = new Map<Tab, HTMLElement>();
 		const tabIcons = new Map<Tab, HTMLElement>();
-		for (const tab of ['stats', 'detail'] as const) {
+		for (const tab of TABS) {
 			const btn = tabs.createEl('button', {
-				cls: 'cb-tab' + (this.tab === tab ? ' is-active' : ''),
-				attr: { 'data-cb-tab': tab, role: 'tab', type: 'button' },
+				cls: 'cb-tab' + (this.tab === tab.id ? ' is-active' : ''),
+				attr: { 'data-cb-tab': tab.id, role: 'tab', type: 'button' },
 			});
 			const icon = btn.createSpan('cb-tab-icon');
-			setIcon(icon, tab === 'stats' ? 'pie-chart' : 'list');
-			const text = btn.createSpan({ cls: 'cb-tab-label', text: tab === 'stats' ? t('统计') : t('明细') });
+			setIcon(icon, tab.icon);
+			const text = btn.createSpan({ cls: 'cb-tab-label', text: t(tab.label) });
 			btn.addEventListener('click', () => {
-				if (this.tab !== tab) {
-					this.tab = tab;
+				if (this.tab !== tab.id) {
+					this.tab = tab.id;
 					void this.refresh();
 				}
 			});
-			tabBtns.set(tab, btn);
-			tabLabels.set(tab, text);
-			tabIcons.set(tab, icon);
+			tabBtns.set(tab.id, btn);
+			tabLabels.set(tab.id, text);
+			tabIcons.set(tab.id, icon);
 		}
 		const indicator = tabs.createDiv('cb-tab-indicator');
 		indicator.setAttribute('aria-hidden', 'true');

@@ -3,7 +3,6 @@
 
 export const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const EASE_IN = 'cubic-bezier(0.4, 0, 1, 1)';
-export const EASE = 'cubic-bezier(0.22, 0.8, 0.36, 1)';
 
 export function motionOK(): boolean {
 	if (typeof Element === 'undefined' || typeof Element.prototype.animate !== 'function') return false;

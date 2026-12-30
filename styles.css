@@ -536,16 +536,13 @@
 	transition: background-color 160ms var(--cb-ease-out), transform 130ms var(--cb-ease-out);
 }
 
-.cb-view .cb-bar-row:active {
-	transform: scale(0.995);
-}
-
 .cb-view .cb-bar-row:hover {
 	background: var(--cb-card-2);
 }
 
 .cb-view .cb-bar-row:active {
 	background: var(--cb-key-press);
+	transform: scale(0.995);
 }
 
 .cb-bar-icon,
@@ -773,10 +770,6 @@
 	transition: background-color 150ms var(--cb-ease-out), transform 120ms var(--cb-ease-out);
 }
 
-.cb-view .cb-txn:active {
-	transform: scale(0.995);
-}
-
 .cb-txn + .cb-txn {
 	border-top: 1px solid var(--cb-line-soft);
 }
@@ -787,6 +780,7 @@
 
 .cb-view .cb-txn:active {
 	background: var(--cb-key-press);
+	transform: scale(0.995);
 }
 
 .cb-txn-icon {
@@ -1570,7 +1564,6 @@
 	padding: 24px;
 	width: 420px;
 	max-width: calc(100vw - 40px);
-	border-radius: 24px;
 	animation: cb-pop 240ms var(--cb-ease-out);
 	transition: border-radius 200ms var(--cb-ease-out);
 }

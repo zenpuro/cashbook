@@ -58,6 +58,14 @@ export interface CashbookSettings {
 	locale: 'auto' | 'zh' | 'en';
 }
 
+/** Shared ledger-name rule for the store boundary and the settings UI. */
+export function ledgerNameProblem(name: string): 'empty' | 'path' | null {
+	const id = name.trim();
+	if (!id) return 'empty';
+	if (id === '.' || id === '..' || /[\\/]/.test(id)) return 'path';
+	return null;
+}
+
 export function kindOf(amount: Cents): Kind {
 	return amount < 0 ? 'expense' : 'income';
 }

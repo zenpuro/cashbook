@@ -1,10 +1,8 @@
 /**
  * Runtime stub for the `obsidian` package (typings only, no JS entry).
  * Provides the DOM helpers Obsidian injects at runtime, base classes the
- * plugin extends, and an in-memory Vault so data-layer tests run under jsdom.
+ * plugin extends, and an in-memory Vault so tests run under jsdom.
  */
-
-/* ---- jsdom globals ---- */
 
 // Node >= 22 ships localStorage/sessionStorage globals that read undefined
 // without --experimental-webstorage. vitest's jsdom populateGlobal skips keys
@@ -18,30 +16,20 @@ for (const key of ['localStorage', 'sessionStorage'] as const) {
 	}
 }
 
-/* ---- events ---- */
-
 export class Events {
 	private handlers = new Map<string, Array<(...args: unknown[]) => unknown>>();
 
 	on(name: string, cb: (...args: unknown[]) => unknown): { name: string; cb: typeof cb } {
-		const list = this.handlers.get(name) ?? [];
-		list.push(cb);
-		this.handlers.set(name, list);
+		this.handlers.set(name, [...(this.handlers.get(name) ?? []), cb]);
 		return { name, cb };
 	}
-
 	offref(ref: { name: string; cb: (...args: unknown[]) => unknown }): void {
-		const list = this.handlers.get(ref.name) ?? [];
-		const i = list.indexOf(ref.cb);
-		if (i >= 0) list.splice(i, 1);
+		this.handlers.set(ref.name, (this.handlers.get(ref.name) ?? []).filter((cb) => cb !== ref.cb));
 	}
-
 	trigger(name: string, ...args: unknown[]): void {
 		for (const cb of this.handlers.get(name) ?? []) cb(...args);
 	}
 }
-
-/* ---- vault model ---- */
 
 export class TFile {
 	path = '';
@@ -57,20 +45,17 @@ export class TFolder {
 	name = '';
 	children: Array<TFile | TFolder> = [];
 	parent: TFolder | null = null;
-
-	isRoot(): boolean {
-		return this.path === '/';
-	}
+	isRoot(): boolean { return this.path === '/'; }
 }
 
 export function normalizePath(path: string): string {
 	return path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, '') || '/';
 }
 
-/** In-memory vault: enough of the real API for the data layer. */
 export class MockVault extends Events {
 	files = new Map<string, string>();
 	private mtime = 0;
+	private extraFolders = new Set<string>();
 
 	private folders(): Set<string> {
 		const set = new Set<string>(this.extraFolders);
@@ -81,35 +66,29 @@ export class MockVault extends Events {
 		return set;
 	}
 
-	getAbstractFileByPath(path: string): TFile | TFolder | null {
-		const p = normalizePath(path);
-		if (this.files.has(p)) return this.fileAt(p);
-		if (this.folders().has(p)) {
-			const f = new TFolder();
-			f.path = p;
-			f.name = p.split('/').pop() ?? '';
-			return f;
-		}
-		return null;
-	}
-
 	private fileAt(path: string): TFile {
 		const f = new TFile();
 		f.path = path;
 		f.name = path.split('/').pop() ?? '';
 		f.basename = f.name.replace(/\.[^.]+$/, '');
-		f.extension = f.name.includes('.') ? f.name.split('.').pop() ?? '' : '';
+		f.extension = f.name.includes('.') ? (f.name.split('.').pop() ?? '') : '';
 		f.stat = { mtime: this.mtime, ctime: 0, size: (this.files.get(path) ?? '').length };
 		return f;
 	}
 
+	getAbstractFileByPath(path: string): TFile | TFolder | null {
+		const p = normalizePath(path);
+		if (this.files.has(p)) return this.fileAt(p);
+		if (!this.folders().has(p)) return null;
+		const f = new TFolder();
+		f.path = p;
+		f.name = p.split('/').pop() ?? '';
+		return f;
+	}
 	getMarkdownFiles(): TFile[] {
 		return [...this.files.keys()].filter((p) => p.endsWith('.md')).map((p) => this.fileAt(p));
 	}
-
-	folderPaths(): string[] {
-		return [...this.folders()];
-	}
+	folderPaths(): string[] { return [...this.folders()]; }
 
 	async create(path: string, data: string): Promise<TFile> {
 		const p = normalizePath(path);
@@ -120,134 +99,99 @@ export class MockVault extends Events {
 		this.trigger('create', f);
 		return f;
 	}
-
-	async read(file: TFile): Promise<string> {
-		return this.files.get(file.path) ?? '';
-	}
-
-	async cachedRead(file: TFile): Promise<string> {
-		return this.read(file);
-	}
-
+	read(file: TFile): Promise<string> { return Promise.resolve(this.files.get(file.path) ?? ''); }
+	cachedRead(file: TFile): Promise<string> { return this.read(file); }
 	async modify(file: TFile, data: string): Promise<void> {
 		this.mtime++;
 		this.files.set(file.path, data);
 		this.trigger('modify', file);
 	}
-
 	async process(file: TFile, fn: (data: string) => string): Promise<string> {
 		const next = fn(this.files.get(file.path) ?? '');
 		await this.modify(file, next);
 		return next;
 	}
-
-	async delete(file: TFile): Promise<void> {
+	delete(file: TFile): Promise<void> {
 		this.files.delete(file.path);
 		this.trigger('delete', file);
+		return Promise.resolve();
 	}
-
-	async trash(file: TFile | TFolder, _system: boolean): Promise<void> {
-		if (file instanceof TFolder) {
-			for (const p of [...this.files.keys()]) {
-				if (p === file.path || p.startsWith(file.path + '/')) this.files.delete(p);
+	trash(file: TFile | TFolder): Promise<void> {
+		for (const p of [...this.files.keys()]) {
+			if (file instanceof TFolder ? p === file.path || p.startsWith(file.path + '/') : p === file.path) {
+				this.files.delete(p);
 			}
-		} else {
-			this.files.delete(file.path);
 		}
 		this.trigger('delete', file);
+		return Promise.resolve();
 	}
-
-	async createFolder(path: string): Promise<TFolder> {
-		const p = normalizePath(path);
+	createFolder(path: string): Promise<TFolder> {
 		// real vault materializes folders lazily; create an anchor-free marker
+		const p = normalizePath(path);
 		const f = new TFolder();
 		f.path = p;
 		f.name = p.split('/').pop() ?? '';
 		this.extraFolders.add(p);
-		return f;
+		return Promise.resolve(f);
 	}
-
-	private extraFolders = new Set<string>();
-
 	async rename(file: TFile | TFolder, newPath: string): Promise<void> {
 		const target = normalizePath(newPath);
 		if (this.getAbstractFileByPath(target)) throw new Error('Destination exists: ' + target);
-		if (file instanceof TFolder) {
-			for (const p of [...this.files.keys()]) {
-				if (p.startsWith(file.path + '/')) {
-					const moved = target + p.slice(file.path.length);
-					this.files.set(moved, this.files.get(p) ?? '');
-					this.files.delete(p);
-				}
+		for (const p of [...this.files.keys()]) {
+			if (file instanceof TFolder) {
+				if (!p.startsWith(file.path + '/')) continue;
+				this.files.set(target + p.slice(file.path.length), this.files.get(p) ?? '');
+				this.files.delete(p);
+			} else if (p === file.path) {
+				this.files.set(target, this.files.get(p) ?? '');
+				this.files.delete(p);
 			}
-		} else {
-			const data = this.files.get(file.path) ?? '';
-			this.files.delete(file.path);
-			this.files.set(target, data);
 		}
 		this.mtime++;
 		this.trigger('rename', file, file.path);
 	}
 }
 
-/** Real fileManager.trashFile honors the user's trash preference; the mock
- * routes to the vault's trash and records nothing else. */
 export class FileManager {
 	constructor(private vault: MockVault) {}
-
 	async trashFile(file: TFile | TFolder): Promise<boolean> {
-		await this.vault.trash(file, true);
+		await this.vault.trash(file);
 		return true;
 	}
+}
+
+export class Workspace extends Events {
+	openLeafCount = 0;
+	getLeaf(_newLeaf?: unknown): WorkspaceLeaf {
+		this.openLeafCount++;
+		return new WorkspaceLeaf();
+	}
+	getLeavesOfType(_type: string): WorkspaceLeaf[] { return []; }
+	revealLeaf(_leaf: WorkspaceLeaf): void {}
+}
+
+export class WorkspaceLeaf {
+	view: unknown = null;
+	async setViewState(_state: unknown): Promise<void> {}
 }
 
 export class App {
 	vault: MockVault = new MockVault();
 	fileManager: FileManager = new FileManager(this.vault);
 	workspace: Workspace = new Workspace();
-	setting = {
-		open(): void {},
-		openTabById(_id: string): void {},
-	};
+	setting = { open(): void {}, openTabById(_id: string): void {} };
 }
-
-export class Workspace extends Events {
-	openLeafCount = 0;
-
-	getLeaf(_newLeaf?: unknown): WorkspaceLeaf {
-		this.openLeafCount++;
-		return new WorkspaceLeaf();
-	}
-
-	getLeavesOfType(_type: string): WorkspaceLeaf[] {
-		return [];
-	}
-
-	revealLeaf(_leaf: WorkspaceLeaf): void {}
-}
-
-export class WorkspaceLeaf {
-	view: unknown = null;
-
-	async setViewState(_state: unknown): Promise<void> {}
-}
-
-/* ---- plugin & UI bases ---- */
 
 export class Component {
+	private cleanups: Array<() => void> = [];
 	registerEvent(_ref: unknown): void {}
 	registerDomEvent(el: EventTarget, type: string, cb: EventListener): void {
 		el.addEventListener(type, cb);
 		this.register(() => el.removeEventListener(type, cb));
 	}
-	register(cb: () => void): void {
-		this.cleanups.push(cb);
-	}
-	private cleanups: Array<() => void> = [];
+	register(cb: () => void): void { this.cleanups.push(cb); }
 	load(): void {}
-	unload(): void {
-		for (const cb of this.cleanups) cb();
-	}
+	unload(): void { for (const cb of this.cleanups) cb(); }
 }
 
 export interface Command {
@@ -270,33 +214,21 @@ export class Plugin extends Component {
 		super();
 		this.app = app ?? new App();
 	}
-
 	addCommand(command: Command): Command {
 		this.commands.push(command);
 		return command;
 	}
-
 	addRibbonIcon(icon: string, _title: string, _cb: () => unknown): HTMLElement {
 		this.ribbonIcons.push(icon);
 		return createDiv();
 	}
-
-	addSettingTab(tab: unknown): void {
-		this.settingTabs.push(tab);
-	}
-
-	registerView(type: string, _factory: unknown): void {
-		this.registeredViews.push(type);
-	}
-
-	async loadData(): Promise<unknown> {
-		return this.data;
-	}
-
-	async saveData(data: unknown): Promise<void> {
+	addSettingTab(tab: unknown): void { this.settingTabs.push(tab); }
+	registerView(type: string, _factory: unknown): void { this.registeredViews.push(type); }
+	loadData(): Promise<unknown> { return Promise.resolve(this.data); }
+	saveData(data: unknown): Promise<void> {
 		this.data = data;
+		return Promise.resolve();
 	}
-
 	async onload(): Promise<void> {}
 	onunload(): void {}
 }
@@ -314,15 +246,8 @@ export class ItemView extends Component {
 		this.app = new App();
 		this.containerEl.appendChild(this.contentEl);
 	}
-
-	getViewType(): string {
-		return '';
-	}
-
-	getDisplayText(): string {
-		return '';
-	}
-
+	getViewType(): string { return ''; }
+	getDisplayText(): string { return ''; }
 	async onOpen(): Promise<void> {}
 	async onClose(): Promise<void> {}
 }
@@ -345,25 +270,15 @@ export class Modal {
 		close.addEventListener('click', () => this.close());
 		this.modalEl.appendChild(close);
 	}
-
-	open(): void {
-		this.onOpen();
-	}
-
-	close(): void {
-		this.onClose();
-	}
-
+	open(): void { this.onOpen(); }
+	close(): void { this.onClose(); }
 	onOpen(): void {}
 	onClose(): void {}
 }
 
 export class PluginSettingTab {
 	containerEl: HTMLElement = createDiv();
-	constructor(
-		public app: App,
-		public plugin: unknown,
-	) {}
+	constructor(public app: App, public plugin: unknown) {}
 	display(): void {}
 	hide(): void {}
 }
@@ -374,56 +289,13 @@ export class Notice {
 	noticeEl: HTMLElement = createDiv('notice-message');
 	messageEl: HTMLElement;
 	hidden = false;
-	constructor(
-		public message: string,
-		public timeout?: number,
-	) {
+	constructor(public message: string, public timeout?: number) {
 		this.noticeEl.textContent = message;
 		this.messageEl = this.noticeEl;
 		this.containerEl.appendChild(this.noticeEl);
 		Notice.shown.push(this);
 	}
-	hide(): void {
-		this.hidden = true;
-	}
-}
-
-export class Menu {
-	items: Array<{ title: string; cb?: () => unknown }> = [];
-
-	addItem(cb: (item: MenuItem) => unknown): this {
-		const item = new MenuItem();
-		cb(item);
-		this.items.push({ title: item.title, cb: item.cb });
-		return this;
-	}
-
-	showAtMouseEvent(_e: unknown): this {
-		return this;
-	}
-
-	showAtPosition(_pos: unknown): this {
-		return this;
-	}
-}
-
-export class MenuItem {
-	title = '';
-	cb?: () => unknown;
-
-	setTitle(title: string): this {
-		this.title = title;
-		return this;
-	}
-
-	setIcon(_icon: string): this {
-		return this;
-	}
-
-	onClick(cb: () => unknown): this {
-		this.cb = cb;
-		return this;
-	}
+	hide(): void { this.hidden = true; }
 }
 
 export const Platform = { isMobile: false };
@@ -436,14 +308,6 @@ export function setIcon(el: HTMLElement, icon: string): void {
 	span.textContent = icon;
 	el.appendChild(span);
 }
-
-export function getIcon(icon: string): HTMLElement | null {
-	const el = createSpan();
-	el.setAttribute('data-icon', icon);
-	return el;
-}
-
-/* ---- Setting ---- */
 
 export interface MockTextComponent {
 	inputEl: HTMLInputElement;
@@ -473,33 +337,18 @@ export class Setting {
 		this.descEl.addClass('setting-item-description');
 		this.controlEl.addClass('setting-item-control');
 		const info = createDiv('setting-item-info');
-		info.appendChild(this.nameEl);
-		info.appendChild(this.descEl);
-		this.settingEl.appendChild(info);
-		this.settingEl.appendChild(this.controlEl);
+		info.append(this.nameEl, this.descEl);
+		this.settingEl.append(info, this.controlEl);
 		this.containerEl.appendChild(this.settingEl);
 	}
-
 	setName(name: string): this {
 		this.nameEl.textContent = name;
 		return this;
 	}
-
-	setDesc(desc: string): this {
-		this.descEl.textContent = desc;
-		return this;
-	}
-
 	setHeading(): this {
 		this.settingEl.addClass('setting-item-heading');
 		return this;
 	}
-
-	setClass(cls: string): this {
-		this.settingEl.addClass(cls);
-		return this;
-	}
-
 	addText(cb: (component: never) => unknown): this {
 		const inputEl = createEl('input');
 		inputEl.type = 'text';
@@ -521,27 +370,24 @@ export class Setting {
 		cb(component as never);
 		return this;
 	}
-
 	addDropdown(cb: (component: never) => unknown): this {
 		const selectEl = createEl('select');
 		selectEl.addClass('dropdown');
 		let changeCb: ((value: string) => unknown) | null = null;
+		const addOption = (value: string, label: string) => {
+			const opt = createEl('option');
+			opt.value = value;
+			opt.textContent = label;
+			selectEl.appendChild(opt);
+		};
 		const component = baseComponent({
 			selectEl,
 			addOption: (value: string, label: string) => {
-				const opt = createEl('option');
-				opt.value = value;
-				opt.textContent = label;
-				selectEl.appendChild(opt);
+				addOption(value, label);
 				return component;
 			},
 			addOptions: (options: Record<string, string>) => {
-				for (const [value, label] of Object.entries(options)) {
-					const opt = createEl('option');
-					opt.value = value;
-					opt.textContent = label;
-					selectEl.appendChild(opt);
-				}
+				for (const [value, label] of Object.entries(options)) addOption(value, label);
 				return component;
 			},
 			setValue: (value: string) => {
@@ -558,28 +404,6 @@ export class Setting {
 		cb(component as never);
 		return this;
 	}
-
-	addToggle(cb: (component: never) => unknown): this {
-		const inputEl = createEl('input');
-		inputEl.type = 'checkbox';
-		let changeCb: ((value: boolean) => unknown) | null = null;
-		const component = baseComponent({
-			toggleEl: inputEl,
-			setValue: (value: boolean) => {
-				inputEl.checked = value;
-				return component;
-			},
-			onChange: (fn: (value: boolean) => unknown) => {
-				changeCb = fn;
-				return component;
-			},
-		});
-		inputEl.addEventListener('change', () => changeCb?.(inputEl.checked));
-		this.controlEl.appendChild(inputEl);
-		cb(component as never);
-		return this;
-	}
-
 	addButton(cb: (component: never) => unknown): this {
 		const buttonEl = createEl('button');
 		let clickCb: (() => unknown) | null = null;
@@ -597,10 +421,6 @@ export class Setting {
 				buttonEl.addClass('mod-cta');
 				return component;
 			},
-			setWarning: () => {
-				buttonEl.addClass('mod-warning');
-				return component;
-			},
 			setTooltip: (tooltip: string) => {
 				buttonEl.setAttribute('aria-label', tooltip);
 				return component;
@@ -615,7 +435,6 @@ export class Setting {
 		cb(component as never);
 		return this;
 	}
-
 	addColorPicker(cb: (component: never) => unknown): this {
 		const inputEl = createEl('input');
 		inputEl.type = 'color';
@@ -637,8 +456,6 @@ export class Setting {
 		return this;
 	}
 }
-
-/* ---- DOM helpers (Obsidian injects these at runtime) ---- */
 
 type DomElementInfo = {
 	cls?: string;
@@ -665,24 +482,19 @@ function applyInfo<T extends HTMLElement>(el: T, o?: DomElementInfo | string): T
 	return el;
 }
 
-function makeEl(
-	tag: string,
-	o?: DomElementInfo | string,
-): HTMLElement {
+function makeEl(tag: string, o?: DomElementInfo | string): HTMLElement {
 	// Primitive DOM call on purpose: the global createEl IS makeEl, so calling
 	// it here would recurse. eslint obsidianmd/prefer-create-el is off for mocks.
 	return applyInfo(document.createElement(tag), o);
 }
 
 const g = window as unknown as Record<string, unknown>;
-
 g.createEl ??= (tag: string, o?: DomElementInfo | string) => makeEl(tag, o);
 g.createDiv ??= (o?: DomElementInfo | string) => makeEl('div', o);
 g.createSpan ??= (o?: DomElementInfo | string) => makeEl('span', o);
 g.createFragment ??= () => document.createDocumentFragment();
 
 const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
-
 proto.createEl ??= function (this: HTMLElement, tag: string, o?: DomElementInfo | string) {
 	const el = makeEl(tag, o);
 	this.append(el);
@@ -701,24 +513,10 @@ proto.createSpan ??= function (this: HTMLElement, o?: DomElementInfo | string) {
 proto.setCssStyles ??= function (this: HTMLElement, styles: Partial<CSSStyleDeclaration>) {
 	Object.assign(this.style, styles);
 };
-proto.empty ??= function (this: HTMLElement) {
-	this.textContent = '';
-};
-proto.addClass ??= function (this: HTMLElement, ...classes: string[]) {
-	this.classList.add(...classes);
-};
-proto.removeClass ??= function (this: HTMLElement, ...classes: string[]) {
-	this.classList.remove(...classes);
-};
-proto.toggleClass ??= function (this: HTMLElement, cls: string, value: boolean) {
-	this.classList.toggle(cls, value);
-};
-proto.hasClass ??= function (this: HTMLElement, cls: string) {
-	return this.classList.contains(cls);
-};
-proto.show ??= function (this: HTMLElement) {
-	this.style.removeProperty('display');
-};
-proto.hide ??= function (this: HTMLElement) {
-	Object.assign(this.style, { display: 'none' });
-};
+proto.empty ??= function (this: HTMLElement) { this.textContent = ''; };
+proto.addClass ??= function (this: HTMLElement, ...classes: string[]) { this.classList.add(...classes); };
+proto.removeClass ??= function (this: HTMLElement, ...classes: string[]) { this.classList.remove(...classes); };
+proto.toggleClass ??= function (this: HTMLElement, cls: string, value: boolean) { this.classList.toggle(cls, value); };
+proto.hasClass ??= function (this: HTMLElement, cls: string) { return this.classList.contains(cls); };
+proto.show ??= function (this: HTMLElement) { this.style.removeProperty('display'); };
+proto.hide ??= function (this: HTMLElement) { Object.assign(this.style, { display: 'none' }); };

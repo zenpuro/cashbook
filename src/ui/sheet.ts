@@ -159,6 +159,34 @@ export class SheetModal extends Modal {
 const WHEEL_ITEM = 44;
 const FIRST_YEAR = 2000;
 
+function calendarNav(el: HTMLElement): { prev: HTMLButtonElement; title: HTMLElement; next: HTMLButtonElement } {
+	const nav = el.createDiv('cb-cal-nav');
+	const prev = nav.createEl('button', {
+		cls: 'cb-cal-nav-btn',
+		attr: { 'data-cb-cal-prev': '', type: 'button' },
+	});
+	setIcon(prev, 'chevron-left');
+	const title = nav.createDiv('cb-cal-title');
+	const next = nav.createEl('button', {
+		cls: 'cb-cal-nav-btn',
+		attr: { 'data-cb-cal-next': '', type: 'button' },
+	});
+	setIcon(next, 'chevron-right');
+	return { prev, title, next };
+}
+
+function slideGrid(grid: HTMLElement, dir: number): void {
+	if (dir === 0) return;
+	animate(
+		grid,
+		[
+			{ opacity: 0.3, transform: `translateX(${dir * 14}px)` },
+			{ opacity: 1, transform: 'none' },
+		],
+		{ duration: 220, easing: EASE_OUT },
+	);
+}
+
 /** Year range for the mobile month wheel. */
 export function pickerYears(): number[] {
 	const years: number[] = [];
@@ -294,34 +322,14 @@ export class MonthGridSheet extends SheetModal {
 		const thisMonth = thisYear + '-' + String(now.getMonth() + 1).padStart(2, '0');
 		let shown = Number(this.current.slice(0, 4));
 
-		const nav = el.createDiv('cb-cal-nav');
 		// aria-labels are the target years: data, not copy, so no new i18n keys.
-		const prev = nav.createEl('button', {
-			cls: 'cb-cal-nav-btn',
-			attr: { 'data-cb-cal-prev': '', type: 'button' },
-		});
-		setIcon(prev, 'chevron-left');
-		const title = nav.createDiv('cb-cal-title');
-		const next = nav.createEl('button', {
-			cls: 'cb-cal-nav-btn',
-			attr: { 'data-cb-cal-next': '', type: 'button' },
-		});
-		setIcon(next, 'chevron-right');
+		const { prev, title, next } = calendarNav(el);
 		const grid = el.createDiv('cb-month-grid');
 
 		const render = (dir = 0): void => {
 			const locale = getLocale();
 			pulseText(title, locale === 'zh' ? shown + '年' : String(shown));
-			if (dir !== 0) {
-				animate(
-					grid,
-					[
-						{ opacity: 0.3, transform: `translateX(${dir * 14}px)` },
-						{ opacity: 1, transform: 'none' },
-					],
-					{ duration: 220, easing: EASE_OUT },
-				);
-			}
+			slideGrid(grid, dir);
 			prev.setAttribute('aria-label', String(shown - 1));
 			next.setAttribute('aria-label', String(shown + 1));
 			prev.disabled = shown <= FIRST_YEAR;
@@ -370,33 +378,13 @@ export class DayPickerSheet extends SheetModal {
 		const today = todayStr();
 		let shown = monthOf(this.day);
 
-		const nav = el.createDiv('cb-cal-nav');
 		// aria-labels are the target months: data, not copy, so no new i18n keys.
-		const prev = nav.createEl('button', {
-			cls: 'cb-cal-nav-btn',
-			attr: { 'data-cb-cal-prev': '', type: 'button' },
-		});
-		setIcon(prev, 'chevron-left');
-		const title = nav.createDiv('cb-cal-title');
-		const next = nav.createEl('button', {
-			cls: 'cb-cal-nav-btn',
-			attr: { 'data-cb-cal-next': '', type: 'button' },
-		});
-		setIcon(next, 'chevron-right');
+		const { prev, title, next } = calendarNav(el);
 		const grid = el.createDiv('cb-cal');
 
 		const render = (dir = 0): void => {
 			pulseText(title, monthLabel(shown, getLocale()));
-			if (dir !== 0) {
-				animate(
-					grid,
-					[
-						{ opacity: 0.3, transform: `translateX(${dir * 14}px)` },
-						{ opacity: 1, transform: 'none' },
-					],
-					{ duration: 220, easing: EASE_OUT },
-				);
-			}
+			slideGrid(grid, dir);
 			prev.setAttribute('aria-label', shiftMonth(shown, -1));
 			next.setAttribute('aria-label', shiftMonth(shown, 1));
 			// No paging into future months; every day there would be disabled anyway.
