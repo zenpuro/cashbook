@@ -407,14 +407,16 @@ export class CashbookSettingTab extends PluginSettingTab {
 
 	private renderCategoryRow(el: HTMLElement, category: Category, categories: Category[]): void {
 		const { settings } = this.host;
-		const row = new Setting(el).setName(categoryName(category));
+		const label = categoryName(category);
+		const row = new Setting(el).setName(label);
 		row.settingEl.setAttribute('data-cb-cat-row', category.id);
 		const iconEl = createSpan();
 		setIcon(iconEl, category.icon);
 		iconEl.setAttribute('data-cb-icon', category.icon);
 		iconEl.addClass('cb-cicon');
 		iconEl.style.setProperty('--c', categoryColor(category.id, categories));
-		row.nameEl.prepend(iconEl);
+		row.nameEl.textContent = '';
+		row.nameEl.append(iconEl, createSpan({ cls: 'cb-cat-name', text: label }));
 
 		if (!category.preset) {
 			row.addButton((button) => {

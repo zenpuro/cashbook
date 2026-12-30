@@ -1,6 +1,6 @@
 # Keyboard inset
 
-Every `SheetModal` lifts above the soft keyboard on mobile: `watchKeyboard` writes `--cb-keyboard-inset` from the Capacitor Keyboard plugin events (primary on Obsidian iOS, where the visualViewport never reports the keyboard), the visualViewport shrink and the visible `.mobile-toolbar`, and the container padding raises the sheet by that amount. While the inset is positive the container carries `cb-sheet-lifted` and the sheet rounds all four corners (24px); docked at inset 0 the bottom corners stay square. The physical keyboard cannot be raised from CDP, so simulate the viewport shrink or inject a fake Capacitor plugin.
+Every `SheetModal` lifts above the soft keyboard on mobile: `watchKeyboard` takes the max of the Capacitor Keyboard plugin events (primary on Obsidian iOS, where the visualViewport never reports the keyboard), the visualViewport shrink (`innerHeight - height - offsetTop`), and the visible `.mobile-toolbar`, writes `--cb-keyboard-inset`, and the container padding raises the sheet by that amount while the sheet's max-height also subtracts the inset. While the inset is positive the container carries `cb-sheet-lifted` and the sheet rounds all four corners (24px); docked at inset 0 the bottom corners stay square. The physical keyboard cannot be raised from CDP, so simulate the viewport shrink or inject a fake Capacitor plugin.
 
 ## Sub-features
 
@@ -10,7 +10,7 @@ Every `SheetModal` lifts above the soft keyboard on mobile: `watchKeyboard` writ
 
 ## Preconditions
 
-Baseline, mobile mode. The NoteSheet is the easiest entry: it focuses its input on open.
+Baseline, mobile mode (desktop never installs `watchKeyboard`). The NoteSheet is the easiest entry: it focuses its input on open. `[data-cb-note-open]` exists only on mobile (desktop uses inline `[data-cb-note-input]`). For a resting `inset === '0px'` there must be no visible `.mobile-toolbar` (the toolbar height is folded into the inset).
 
 ## Driving it with harness
 
@@ -51,7 +51,7 @@ await sleep(600);
 
 Run the same measurement block as above. Assert `inset === '320px'`, `gap === 320`, both booleans true, `lifted === true`, and every `radius` entry `'24px'`. Do not dispatch any event in this leg.
 
-Close the keyboard: `delete vv.height; vv.dispatchEvent(new Event('resize')); await sleep(350);` → `inset === '0px'`, `gap === 0`, `lifted === false`, and the two bottom `radius` entries `'0px'`. Close the sheet with `await close(500);` (the helper waits out the animation; `Modal.close` still runs 250ms after the click, so the longer wait is what the detach assert needs) → the container's `--cb-keyboard-inset` property is gone (`''`) and `cb-sheet-lifted` is absent.
+Close the keyboard: `delete vv.height; vv.dispatchEvent(new Event('resize')); await sleep(350);` → `inset === '0px'`, `gap === 0`, `lifted === false`, and the two bottom `radius` entries `'0px'`. Close the sheet with `await close(500);` (mobile close animation is 220ms with a 300ms fallback; on phone hosts `Platform.isPhone` skips the animation) → the container's `--cb-keyboard-inset` property is gone (`''`) and `cb-sheet-lifted` is absent.
 
 ### Capacitor events, viewport untouched (leg D)
 
@@ -75,6 +75,6 @@ Detach: `await close(500);` → property `''`, `cb-sheet-lifted` absent, `__kbRe
 - `delete vv.height` restores the prototype getter; the instance shadow is configurable.
 - A stale inset from a previous synthesis survives `delete vv.height` until a sync runs. After deleting the shadow, dispatch `resize` and sleep before starting a new leg, or the leg reads the old inset.
 - `shot` triggers a window resize in this Electron setup. Take shots only after geometry asserts, and re-assert geometry after any shot you rely on.
-- The padding transition runs 0.2s; sleep past it before reading rects.
-- Desktop never installs `watchKeyboard` (`Platform.isMobile` gate); run this recipe on mobile only.
-- `Modal.close` runs a closing animation before `onClose`; `close(ms)` waits `ms` past the click — 500 is enough, 250 is not.
+- The padding transition runs 220ms; sleep past it before reading rects.
+- Desktop never installs `watchKeyboard` (`Platform.isMobile` gate); run this recipe on mobile only. All SheetModal subclasses (Date/Month pickers, filters, confirm/rename/icon pickers) inherit the same inset behavior.
+- `Modal.close` runs a closing animation (mobile 220ms, desktop 160ms) before `onClose`; `close(ms)` waits `ms` past the click — 500 is enough, 250 is not.

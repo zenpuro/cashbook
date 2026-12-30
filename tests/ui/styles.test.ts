@@ -119,6 +119,13 @@ describe('mobile settings rows', () => {
 		);
 		expect(names).toContain('语言');
 		expect(names).toContain('数据根目录');
+		// Category rows center the icon and the name on the same midline.
+		const categoryRow = q(tab.containerEl, '[data-cb-cat-row]');
+		const categoryNameEl = q(categoryRow, '.setting-item-name');
+		expect(getComputedStyle(categoryNameEl).display).toBe('flex');
+		expect(getComputedStyle(categoryNameEl).alignItems).toBe('center');
+		expect(getComputedStyle(q(categoryRow, '.cb-cicon')).flex).toBe('0 0 auto');
+		expect(q(categoryRow, '.cb-cat-name').textContent).not.toBe('');
 	});
 });
 

@@ -28,10 +28,11 @@ Checks: pid alive, CDP responds, the instance owns the test vault (isolation gua
 
 ## Drive
 
-Stable handles are the `data-cb-*` attributes in `src/ui` (`grep -rhoE 'data-cb-[a-z-]+' src/ui | sort -u`; `tests/docs/agent-refs.test.ts` fails if a doc names a dead one). Two verbs, run from anywhere:
+Stable handles are the `data-cb-*` attributes in `src/ui` (`grep -rhoE 'data-cb-[a-z-]+' src/ui | sort -u`; `tests/docs/agent-refs.test.ts` fails if a doc names a dead one). Verbs, run from anywhere:
 
-- `node …/harness/live.mjs eval "<js>"` — runs inside the app page with helpers `q(sel)`, `wait(sel)` (polls up to 8s), `click(sel)` (wait + click), `set(sel, value)` (assign + fire `input`, scoped to the topmost modal — assigning `.value` alone leaves a stale draft), `close(ms)` (click the topmost modal's close button — host `.modal-close-button`/`.modal-header-button` — then wait out the animation), `sleep(ms)`; prints the returned value as JSON.
-- `node …/harness/live.mjs shot <name>` — screenshots the real window to `temp/shots/<mode>/<name>.png`.
+- `node …/harness/live.mjs eval "<js>"` — runs inside the app page with helpers `q(sel)`, `wait(sel)` (polls up to 8s), `click(sel)` (wait + click), `set(sel, value)` (assign + fire `input`, scoped to the topmost modal — assigning `.value` alone leaves a stale draft; scope the selector to a section for settings inputs because the settings modal contains earlier inputs), `close(ms)` (click the topmost modal's close button — host `.modal-close-button`/`.modal-header-button` — then wait out the animation), `sleep(ms)`; prints the returned value as JSON.
+- `node …/harness/live.mjs eval-settings "<js>"` — same helpers, but runs in the desktop settings window target (and keeps that window in front). Open settings from the main page first; drive modals opened from settings with `eval-settings` too — Obsidian routes new modals to the active window.
+- `node …/harness/live.mjs shot <name>` — screenshots the real window to `temp/shots/<mode>/<name>.png`. Add `--settings` to capture the desktop settings window (shows/repaints it first).
 - `node …/harness/live.mjs mode <mobile|desktop>` — hot-switches surface (`app.emulateMobile` + viewport metrics; the resize re-measures the view's bottom inset). Survives the window reload the switch can trigger. If the reload leaves the view unmounted (doctor reports `plugin/view missing` with `view:false`), run `eval "app.commands.executeCommandById('cashbook:open')"` and doctor again.
 
 ```
@@ -43,7 +44,7 @@ node …/harness/live.mjs shot add-modal
 
 ## Desktop quirks (Obsidian 1.15)
 
-- Settings is its own window (`设置 - …homet `about:blank`), created hidden and never repainted while hidden. To screenshot it: `window.electron.remote.BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('设置'))` → `setBounds` + `show()`, capture on that target, then `hide()`. Sheets opened from settings render in that window too.
+- On desktop, settings is its own window (`设置 - …`, `about:blank`), separate from the main `app://obsidian.md` page. `eval`/`shot` target the main window; use `eval-settings`/`shot <name> --settings` for the settings page. `eval-settings` brings the settings window to front, so modals opened from settings (RenameModal, ConfirmModal, IconPickerModal) render in the settings window too — drive them with `eval-settings`. Obsidian routes a new modal to the active window, so avoid mixing a main-window click with a settings-window modal. Close the desktop settings window from main `eval` via `window.electron.remote.BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('设置')).close()`.
 - The host close affordance is `.modal-close-button` on mobile sheets, but `.modal-header-button` on desktop and on the settings window on both surfaces; the `close()` helper accepts both.
 - `app.setting` survives `mode` switches bound to the discarded document; prefer a fresh `up` per surface over hot-switching once settings has been opened.
 
@@ -57,6 +58,6 @@ Shots and the test vault at `<repo>/temp/{shots,vault}/` (`<repo>` = cashbook re
 
 ## Helpers
 
-- `live.mjs up [--desktop] | doctor | mode <mobile|desktop> | eval <js> | shot <name> | prove | down | clean` — `up` refuses a stale live instance (source artifact hash changed) until `down && up`; `--force` overrides.
+- `live.mjs up [--desktop] | doctor | mode <mobile|desktop> | eval <js> | eval-settings <js> | shot <name> [--settings] | prove | down | clean` — `up` refuses a stale live instance (source artifact hash changed) until `down && up`; `--force` overrides.
 - In-page eval helpers: `q`, `wait`, `click`, `set`, `close`, `sleep` (semantics in Drive).
 - Feature map: [`features/README.md`](features/README.md)
