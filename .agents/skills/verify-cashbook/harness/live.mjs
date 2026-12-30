@@ -2,7 +2,7 @@
 // Drive real Obsidian (Electron) over CDP against a disposable test vault.
 // Isolation: dedicated --user-data-dir profile + pre-registered vault, so the
 // user's running Obsidian and real vaults are never touched.
-// Usage: node live.mjs <up [--desktop]|doctor|mode <mobile|desktop>|eval <js>|shot <name>|prove|down|clean>
+// Usage: node live.mjs <up [--desktop]|doctor|mode <mobile|desktop>|eval <js>|eval-settings <js>|shot <name> [--settings]|prove|down|clean>
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -48,11 +48,13 @@ function readState() {
 
 // --- CDP client -------------------------------------------------------------
 
-async function connect(port) {
+async function connect(port, want = 'main') {
 	const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
-	const target = targets.find((t) => t.type === 'page' && t.url.includes('obsidian'))
-		?? targets.find((t) => t.type === 'page');
-	if (!target) throw new Error('no page target on port ' + port);
+	const pages = targets.filter((t) => t.type === 'page');
+	const target = want === 'settings'
+		? pages.find((t) => !t.url.includes('obsidian'))
+		: pages.find((t) => t.url.includes('obsidian')) ?? pages[0];
+	if (!target) throw new Error(want === 'settings' ? 'no settings window target (open settings first)' : 'no page target on port ' + port);
 	const ws = new WebSocket(target.webSocketDebuggerUrl);
 	await new Promise((resolve, reject) => {
 		ws.onopen = resolve;
@@ -130,12 +132,12 @@ async function connect(port) {
 	return { ws, send, evaluate };
 }
 
-async function withClient(fn) {
+async function withClient(fn, want = 'main') {
 	const s = readState();
 	if (!s) throw new Error('not up; run: node live.mjs up');
-	const c = await connect(s.port);
+	const c = await connect(s.port, want);
 	try {
-		await c.send('Emulation.setDeviceMetricsOverride', metrics(s.mode));
+		if (want === 'main') await c.send('Emulation.setDeviceMetricsOverride', metrics(s.mode));
 		// An occluded window throttles CSS transitions/animations, so the host
 		// modal-close animation never fires animationend and the sheet stalls
 		// half-dismissed. Treat the page as focused for deterministic geometry
@@ -305,14 +307,38 @@ async function doctor() {
 	console.log('ok vault isolated, plugin enabled, view mounted');
 }
 
-async function shot(name) {
+async function ensureSettingsWindow() {
+	await withClient(async (c) => {
+		await c.evaluate(`
+			const w = window.electron?.remote?.BrowserWindow?.getAllWindows?.()
+				.find((w) => w.getTitle().startsWith('设置') || w.getTitle().startsWith('Settings'));
+			if (w) { if (!w.isVisible()) w.show(); }
+			return !!w;
+		`);
+	});
+}
+
+async function shot(name, want = 'main') {
+	if (want === 'settings') {
+		await withClient(async (c) => {
+			await c.evaluate(`
+				const w = window.electron?.remote?.BrowserWindow?.getAllWindows?.()
+					.find((w) => w.getTitle().startsWith('设置') || w.getTitle().startsWith('Settings'));
+				if (!w) throw new Error('settings window not open');
+				w.setBounds(w.getBounds());
+				w.show();
+				return true;
+			`);
+		});
+		await sleep(300);
+	}
 	await withClient(async (c, s) => {
 		const { data } = await c.send('Page.captureScreenshot', { format: 'png' });
 		const file = path.join(shots, s.mode, name + '.png');
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		fs.writeFileSync(file, Buffer.from(data, 'base64'));
 		console.log('shot', file);
-	});
+	}, want);
 }
 
 // Hot-switch surfaces on the live instance. emulateMobile can reload the
@@ -461,7 +487,16 @@ switch (cmd) {
 	case 'up': await up(rest.includes('--desktop')); break;
 	case 'doctor': await doctor(); break;
 	case 'eval': console.log(JSON.stringify(await withClient((c) => c.evaluate(rest.join(' '))))); break;
-	case 'shot': await shot(rest[0] ?? 'shot'); break;
+	case 'eval-settings':
+		await ensureSettingsWindow();
+		console.log(JSON.stringify(await withClient((c) => c.evaluate(rest.join(' ')), 'settings')));
+		break;
+	case 'shot': {
+		const settings = rest.includes('--settings');
+		const name = rest.filter((a) => a !== '--settings')[0] ?? 'shot';
+		await shot(name, settings ? 'settings' : 'main');
+		break;
+	}
 	case 'mode': await setMode(rest[0]); break;
 	case 'prove': await prove(); break;
 	case 'down': down(); break;
@@ -472,6 +507,6 @@ switch (cmd) {
 		console.log('cleaned profile+vault; shots kept at', shots);
 		break;
 	default:
-		console.error('usage: node live.mjs <up [--desktop]|doctor|mode <mobile|desktop>|eval <js>|shot <name>|prove|down|clean>');
+		console.error('usage: node live.mjs <up [--desktop]|doctor|mode <mobile|desktop>|eval <js>|eval-settings <js>|shot <name> [--settings]|prove|down|clean>');
 		process.exit(1);
 }

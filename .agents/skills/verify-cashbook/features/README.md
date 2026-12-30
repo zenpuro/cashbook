@@ -5,8 +5,8 @@ Maintained source for verifying cashbook's user-facing UI. Read the index, then 
 ## Baseline preconditions
 
 - `npm run build` from the repo root `D:/repo/zenpuro/cashbook`, then `node .agents/skills/verify-cashbook/harness/live.mjs up` (mobile 390x844 at 2x by default; `--desktop` for desktop). `live.mjs mode <mobile|desktop>` hot-switches the surface on the live instance.
-- Seed, written by the first `up` into `<vault>/Cashbook/默认账本/YYYY-MM.md`, all today: 餐饮 −14.86 (09:12), 交通 −18.80 (12:30), 工资 +8000.00 (10:00), 咖啡 −9.90 (15:20).
-- `prove` appends one 餐饮 −12.50 per run. Recipes asserting exact totals read the file on disk first, or start from `clean` + `up`.
+- Seed, written by the first `up` into `<vault>/Cashbook/默认账本/YYYY-MM.md`, all today: 餐饮 −14.86 (09:12), 交通 −18.80 (12:30), 工资 +8000.00 (10:00), 咖啡 −9.90 (15:20). The vault locale is `zh` (`up` writes `{"locale":"zh"}` when `data.json` is absent); recipes with Chinese labels/selectors assume it.
+- `prove` runs both surfaces and appends one 餐饮 −12.50 line per leg (two lines total, expense +25.00). Recipes asserting exact totals read the file on disk first, or start from `clean` + `up`.
 - Evidence lands in `<repo>/temp/{shots,vault}/` (`<repo>` = cashbook repo root, gitignored), shots split by surface: `shots/mobile/`, `shots/desktop/`.
 
 ## Driving conventions
@@ -15,6 +15,7 @@ Maintained source for verifying cashbook's user-facing UI. Read the index, then 
 - `prove` covers both surfaces with per-surface layout assertions. A single-surface recipe sets `mode` first; sheet geometry differs (mobile bottom sheet vs desktop centered modal).
 - Prefer `data-cb-*` handles (the set lives in `src/ui`; grep is the list) over CSS classes or DOM position.
 - Act with `live.mjs eval "await click('…'); …"`, then `live.mjs shot <name>` the resulting state. Snippets below are the JS body passed to `eval`.
+- On desktop, settings is a separate window: drive the settings page and the modals opened from it (rename/delete/icon picker) with `eval-settings`, and screenshot with `shot <name> --settings`. On mobile settings is a modal in the main page and uses plain `eval`.
 - Side effects are proven by reading the vault markdown on disk, not the DOM alone.
 - A layout claim needs a screenshot or `getBoundingClientRect` numbers from `eval`.
 - Do not report a skipped entry point as verified through a different path.
@@ -45,5 +46,5 @@ A CSS-only diff still needs a fresh `up` (or `down` + `up`) after `npm run build
 - [Month navigation](./month-navigation.md) — the month label button: MonthPickerSheet wheel on mobile, MonthGridSheet year+month grid on desktop.
 - [Category filter](./category-filter.md) — the detail page's chip button and CategoryFilterSheet.
 - [Stats overview](./stats-overview.md) — one-row summary cards, compose toggle, donut, category bars, tab bar vs the real Obsidian mobile navbar.
-- [Settings rows and ledger rename](./settings-ledgers.md) — one-line mobile rows, RenameModal, renameLedger effects on disk.
+- [Settings rows and ledger rename](./settings-ledgers.md) — one-line rows on both surfaces, ledger add/switch/delete, RenameModal, renameLedger effects on disk.
 - [Category management and icon picker](./settings-categories.md) — the 分类管理 section: kind toggle, add/rename/delete custom categories, IconPickerModal.
