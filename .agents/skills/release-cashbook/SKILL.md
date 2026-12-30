@@ -6,8 +6,6 @@ disable-model-invocation: true
 
 # Release cashbook
 
-One driver runs the GitHub half and the community check. It gates itself (branch, clean tree, version agreement, gh account), prints every step and every nonzero exit's next action, and is idempotent: a rerun sees the existing tag or published release and continues from that point without retagging or republishing.
-
 ## 1. Pick the version
 
 Patch for fixes, minor for features, major for breaking changes.
@@ -28,7 +26,7 @@ Use a short intro and `**Added**`, `**Changed**`, or `**Fixed**` sections. End w
 node .agents/skills/release-cashbook/harness/release.mjs --version x.y.z --notes D:/repo/home/temp/cashbook-release-notes-x.y.z.md
 ```
 
-The driver runs the whole chain and prints each step. `--dry-run` runs preflight and prints the plan without changing anything. `--skip-community` stops after publish. `verify --version x.y.z` is read-only: it re-checks remote ground truth and changes nothing.
+`--dry-run` runs preflight and prints the plan without changing anything. `--skip-community` stops after publish. `verify --version x.y.z` is read-only.
 
 ## 4. Handle the community exit code
 
@@ -42,7 +40,6 @@ Direct connections to github.com hang on this machine; git reaches GitHub throug
 
 - The profile is `%LOCALAPPDATA%\obsidian-community-profile`. Override with `OBSIDIAN_COMMUNITY_PROFILE`.
 - The profile holds the Obsidian session. Keep it outside every repository. Never commit, copy, or inspect its cookie files.
-- The harness reads page text and clicks by visible label. It never reads cookies or credentials.
 - Keep the Chrome window open between `check` runs so the session and the debugging port persist.
 
 ## Verify
