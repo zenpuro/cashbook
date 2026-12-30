@@ -6,6 +6,7 @@
 - 存储格式、解析、外科手术式写回：`tests/data/**`。
 - UI 与设置行为、样式：`tests/ui/**`、`tests/settings/**`。
 - 文档引用的 `data-cb-*` 句柄：`tests/docs/agent-refs.test.ts`。
+- 测试公共夹具与宿主构造：`tests/ui/helpers.ts`、`tests/settings/helpers.ts`、`tests/data/helpers.ts`；Obsidian 运行时 mock 在 `tests/mocks/obsidian.ts`。
 
 ## 工作流护栏
 
