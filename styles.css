@@ -2404,6 +2404,25 @@ body:not(.is-mobile) .cb-settings .setting-item-control input[data-cb-root] {
 	margin-inline-end: 12px;
 }
 
+/* Category rows keep the icon and name on the same visual midline; the name
+   wraps in its own span so it can still ellipsize beside the icon. */
+.cb-settings [data-cb-cat-row] .setting-item-name {
+	display: flex;
+	align-items: center;
+}
+
+.cb-settings [data-cb-cat-row] .cb-cicon {
+	flex: none;
+}
+
+.cb-settings [data-cb-cat-row] .cb-cat-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* Every settings row (heading included) is one line, label left / control
    right, on desktop and mobile alike; Obsidian's mobile sheet otherwise
    stacks them into two rows. */
