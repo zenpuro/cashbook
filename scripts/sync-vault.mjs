@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { localConfig } from '../.agents/skills/local-config.mjs';
+import { localConfig } from './local-config.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const vault = process.env.CASHBOOK_VERIFY_VAULT ?? localConfig().vault;

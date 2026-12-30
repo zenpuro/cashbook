@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { localConfig } from '../../local-config.mjs';
+import { localConfig } from '../../../../scripts/local-config.mjs';
 
 const config = localConfig();
 const PORT = Number(process.env.OBSIDIAN_COMMUNITY_PORT || 9223);
